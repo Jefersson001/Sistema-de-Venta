@@ -1,6 +1,6 @@
 # Organizaciones y licencias — primera entrega
 
-Implementación local de las fases 1–3: organizaciones, contratos y controles de acceso. La preparación automática desde solicitudes del portal y el asistente por módulos corresponden a las siguientes fases y aún no se conectan.
+Implementación local de las fases 1–5: organizaciones, contratos, controles de acceso y preparación automática desde una solicitud aprobada del portal. La selección manual/asistida y el asistente por módulos quedan para las fases siguientes.
 
 ## Uso
 
@@ -38,3 +38,27 @@ node test/deploy-startup.js
 La prueba de licencias utiliza una base temporal: simula datos anteriores, repite la migración, prueba cuotas y creaciones simultáneas, separación de administradores, formularios, bloqueo por fecha/módulo/estado y renovación. La revisión de Chrome incluye 1440, 768, 390 y 320 píxeles. No modifica licencias reales ni envía correos a clientes.
 
 No se desplegaron cambios al VPS. Al desplegar más adelante, Dokploy ejecutará la migración versionada con el mecanismo existente.
+
+## Preparación desde el portal (fases 4 y 5)
+
+1. Iniciar sesión en **Administración comercial** y abrir una solicitud. Aprobarla si todavía no está aprobada.
+2. Pulsar **Preparar ambiente**. Aparece una vista formulario independiente, con datos sugeridos de la solicitud.
+3. Revisar organización, empresa inicial, nombre y usuario del administrador cliente. Indicar una contraseña temporal y confirmarla. Esta contraseña es distinta de la contraseña de su cuenta del portal.
+4. Definir días de demo, máximo de empresas creadas, usuarios activos y módulos incluidos. Los límites se sugieren según la solicitud y pueden modificarse antes de crear.
+5. Pulsar **Crear ambiente de demo**. Se crean una organización, una licencia demo pendiente, una empresa con sus configuraciones básicas y un administrador del cliente, autorizado en esa empresa. Si el límite es de varias empresas o usuarios, solo se crea una empresa y un usuario inicial; el límite permite ampliarlos después.
+6. El resultado muestra los registros vinculados y accesos a la empresa y licencia en el ERP. Para abrirlos se necesita iniciar sesión con el dueño de plataforma. El administrador comercial no recibe permisos de dueño por preparar una solicitud.
+7. Configurar la empresa manualmente con la cuenta de dueño. Activar la licencia en **Ajustes → Licencias** cuando esté lista. Una demo sin fechas calcula su vigencia a partir de esa activación. El acceso en la solicitud del cliente se habilita al comprobar una licencia activa; si vence o se suspende vuelve a ocultarse. Las aprobaciones anteriores gestionadas manualmente y sin un ambiente vinculado conservan su enlace al login.
+
+La contraseña temporal solo se almacena como hash en `auth_users`; no se guarda en la solicitud, historial, sesión, chat, correo ni tabla de ambientes. No se vuelve a mostrar. Administración debe comunicarla por su medio habitual y puede restablecerla desde Usuarios. El cliente debe cambiarla en su primer ingreso.
+
+El servicio comprueba que el administrador comercial esté activo, que la solicitud sea aprobada, que el cliente esté activo y que la versión no haya cambiado. Todo se crea en una sola transacción y bajo un bloqueo estable. La clave única por solicitud evita duplicados ante reintentos o preparaciones simultáneas. No se ejecutan instaladores antiguos ni se copian datos privados de otras empresas; únicamente se siembran los valores básicos ya previstos y tasas públicas del BCV disponibles.
+
+La nueva tabla global `commercial_demo_environments` vincula solicitud, cuenta del portal, organización, empresa, usuario y administrador comercial responsable. Tiene claves foráneas para conservar esas referencias. La auditoría de licencia registra `demo_prepared` con el identificador comercial del responsable, sin atribuirlo a una cuenta ERP distinta. Migración aditiva e idempotente: `20261128210307_preparacion_ambientes_demo.php`.
+
+Prueba aislada adicional:
+
+```powershell
+C:\xampp\php\php.exe test/commercial-provisioning.php --browser
+```
+
+Cubre autorización y CSRF, solicitud sin aprobar, validación, versión obsoleta, fallo forzado con rollback, configuraciones iniciales, contraseña temporal, aislamiento, licencia pendiente y activación, POST repetido, preparación simultánea, migración repetida y vistas de formulario/resultado a 1440, 768, 390 y 320 píxeles.

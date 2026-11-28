@@ -5,6 +5,7 @@ require_once __DIR__.'/commercial-repository.php';
 require_once __DIR__.'/ui-icons.php';
 require_once __DIR__.'/commercial-chat.php';
 require_once __DIR__.'/commercial-admin-auth.php';
+require_once __DIR__.'/commercial-provisioning.php';
 function renderCommercialSite(): void {
     authStartSession();authPrivacyHeaders();
     if($_SERVER['REQUEST_METHOD']==='POST'){header('Location: '.authBasePath().'/portal-demo.php',true,303);return;}
