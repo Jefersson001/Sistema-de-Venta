@@ -164,3 +164,13 @@ La migración `20261128183522_atencion_administrativa_solicitudes.php` añade `l
 `php test/commercial-site.php --browser` usa una base aislada y un servidor SMTP TLS en localhost que captura los mensajes y no los reenvía. Comprueba el botón de prueba, entrega real al receptor local, fallos de autenticación y destinatario, conexión, cola y reintentos. El certificado se genera temporalmente y se confía solo en el proceso de pruebas; no se desactiva la validación TLS.
 
 La revisión de navegador abre un contexto de cliente independiente del administrador (cookies separadas), aprueba, rechaza y vuelve a aprobar mientras el cliente mantiene su ficha abierta. Comprueba que los estados y el acceso cambian sin recargar. Se mantienen las pruebas móviles, de recuperación y de aislamiento de cuentas.
+
+## Ajustes de distribución visual del portal
+
+La bandeja administrativa ofrece filtros desplegables en teléfono (permanecen abiertos cuando hay filtros activos) y una distribución en cuadrícula para computadora y tableta. La cabecera mantiene marca, campana, sobre y cuenta en una sola fila móvil, conservando etiquetas accesibles. Los indicadores se muestran compactos.
+
+Mi cuenta agrupa Editar mis datos y Cambiar contraseña en una barra, manteniendo sus diálogos independientes. Los formularios de administradores y perfil tienen un ancho acotado en computadora. El correo se divide visualmente en Configuración, Remitente y portal, y Conexión SMTP; los campos relacionados se alinean según la pantalla. Los listados reducen el ancho de Abrir y formatean las fechas sin segundos, conservando su valor original en atributos semánticos y ayuda. Empresas y Usuarios comparten fila en el formulario móvil de solicitud.
+
+El cuadro Entrega de avisos no se incluye en las vistas de configuración: su función permanece exclusivamente en el sobre de la cabecera administrativa. No se modifican estilos ni comportamientos del chat en esta revisión.
+
+Las pruebas de navegador comprueban 320, 390, 768 y 1440 px, apertura y aplicación de filtros, ausencia de superposición entre etiquetas/controles, cabecera en una fila, acciones alineadas y adaptación de formularios. Capturas `visual-inbox-filters-*` y `visual-mail-form-*` en `work/commercial-site-review/`.

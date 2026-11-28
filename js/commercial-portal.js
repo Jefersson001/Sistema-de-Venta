@@ -1,5 +1,7 @@
 (() => {
     'use strict';
+    const filterPanel=document.querySelector('[data-admin-filters]');
+    if(filterPanel){const mobile=matchMedia('(max-width:720px)');const adapt=()=>{filterPanel.open=!mobile.matches||Number(filterPanel.dataset.active)>0;};mobile.addEventListener('change',adapt);adapt();}
     document.querySelector('[data-mail-test]')?.addEventListener('submit',async event=>{
         event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type=submit]'),result=form.querySelector('[data-mail-test-result]');
         const config=document.querySelector('form[data-unsaved-form]');

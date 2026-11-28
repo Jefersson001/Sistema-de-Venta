@@ -31,3 +31,7 @@ function commercialModules(): array {
         'ajustes'=>['name'=>'Ajustes','icon'=>'ajustes','eyebrow'=>'CADA QUIEN CON SU ACCESO','title'=>'Tu organización, con sus propias reglas.','description'=>'Configura empresas, usuarios y permisos para que cada responsable pueda consultar o realizar las acciones que le corresponden.','features'=>['Varias empresas con datos y configuraciones independientes.','Usuarios y grupos de acceso por módulo y acción.','Alcances sobre registros propios o autorizados, según el recurso.','Monedas, tasas, términos y medios de pago configurables.','Correo saliente y plantillas de mensajes por empresa.','Importación y exportación CSV con validaciones y permisos por modelo.'],'flow'=>['Empresas','Usuarios','Permisos']],
     ];
 }
+
+function commercialDisplayDate(string $value,bool $withTime=true): string {
+    try{return (new DateTimeImmutable($value,new DateTimeZone('America/Caracas')))->format($withTime?'d/m/Y H:i':'d/m/Y');}catch(Throwable $e){return $value;}
+}
