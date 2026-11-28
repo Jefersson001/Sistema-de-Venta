@@ -1,0 +1,4 @@
+<?php if(!empty($settings['id'])): ?>
+<section class="workspace-section"><h2>Probar configuración guardada</h2><p class="form-footnote">Envía un correo de prueba sin activar esta configuración. Guarda tus cambios antes de probar.</p>
+<form class="demo-form" data-mail-test action="<?= $base ?>/probar-correo-portal.php" method="post"><input type="hidden" name="csrf" value="<?= $e($_SESSION['auth_csrf']) ?>"><input type="hidden" name="id" value="<?= (int)$settings['id'] ?>"><input type="hidden" name="version" value="<?= (int)$settings['version'] ?>"><label>Destinatario de prueba *<input type="email" name="recipient" maxlength="254" required value="<?= $e($user['email']) ?>"></label><p data-mail-test-result role="status" hidden></p><button class="site-button button-outline" type="submit">Enviar correo de prueba</button></form></section>
+<?php endif; ?>

@@ -55,6 +55,30 @@ function commercialNotifyDemo(PDO $db,int $request,string $kind): void {
     commercialMailQueue($db,'demo:'.$request.':'.$row['version'],$row['email'],'Konta · Solicitud #'.$request.' · '.$label,"Hola, {$row['full_name']}.\n\n".($kind==='new'?'Recibimos tu solicitud de demostración.':'El estado de tu solicitud es: '.$label.'.').(!empty($row['rejection_reason'])&&$row['status']==='rejected'?"\nMotivo: ".$row['rejection_reason']:'')."\n\nConsulta tu solicitud y conversa con el equipo aquí:\n".$url."\n\nEquipo Konta");
     if($kind==='new')foreach($db->query('SELECT id,email FROM commercial_admin_accounts WHERE active=1')->fetchAll() as $admin)commercialMailQueue($db,'new-demo:'.$request.':'.$admin['id'],$admin['email'],'Konta · Nueva solicitud #'.$request,"{$row['full_name']} solicitó una demostración para {$row['business_name']}.\n\n".$settings['public_url'].'/solicitudes-demo.php?request='.$request);
 }
+function commercialDeliverMail(array $settings,string $to,string $subject,string $body): void {
+    require_once dirname(__DIR__).'/vendor/autoload.php';
+    $mail=new \PHPMailer\PHPMailer\PHPMailer(true);$stage='credential';
+    try{
+        $password=commercialDecrypt($settings['password_cipher']??'');
+        $mail->isSMTP();$mail->Host=$settings['smtp_host'];$mail->Port=(int)$settings['smtp_port'];$mail->SMTPAuth=true;$mail->Username=$settings['smtp_user'];$mail->Password=$password;$mail->SMTPSecure=$settings['encryption']==='ssl'?'ssl':'tls';$mail->Timeout=10;$mail->CharSet='UTF-8';
+        $ca=getenv('NEXO_SMTP_CA_FILE');if($ca){if(!is_file($ca))throw new RuntimeException('Certificado de confianza no disponible.');$mail->SMTPOptions=['ssl'=>['cafile'=>$ca,'verify_peer'=>true,'verify_peer_name'=>true]];}
+        $stage='connection';$mail->setFrom($settings['from_email'],$settings['from_name']);$mail->addAddress($to);$mail->Subject=$subject;$mail->Body=$body;
+        if(!$mail->smtpConnect())throw new RuntimeException('Conexión SMTP no disponible.');
+        $stage='delivery';$mail->send();
+    }catch(Throwable $ex){
+        $smtp=$mail->getSMTPInstance();$smtpError=$smtp->getError();$code=(int)($smtpError['smtp_code']??0);$detail=strtolower($ex->getMessage().' '.$mail->ErrorInfo.' '.($smtpError['error']??'').' '.($smtpError['detail']??''));
+        $safe=match(true){
+            $stage==='credential'=>'No se pudo leer la credencial cifrada. Revisa la clave del servidor y guarda de nuevo la contraseña de aplicación.',
+            in_array($code,[530,534,535],true)||str_contains($detail,'authenticate')=>'El servidor rechazó la autenticación. Revisa el usuario SMTP y la contraseña de aplicación.',
+            str_contains($detail,'certificate')||str_contains($detail,'crypto')||str_contains($detail,'tls')=>'No se pudo establecer una conexión segura. Revisa el certificado, el puerto y la seguridad SMTP.',
+            $stage==='connection'=>'No se pudo conectar al servidor SMTP. Revisa servidor, puerto y conexión de red.',
+            in_array($code,[550,551,553],true)||str_contains($detail,'recipients failed')=>'El servidor rechazó el remitente o el destinatario. Revisa sus direcciones y los permisos de envío.',
+            in_array($code,[421,450,451,452],true)=>'El servidor limitó temporalmente la entrega. Se volverá a intentar más tarde.',
+            default=>'El servidor no aceptó el mensaje. Revisa la configuración SMTP y vuelve a intentar.'
+        };
+        throw new RuntimeException($safe,0,$ex);
+    }finally{$mail->smtpClose();}
+}
 function commercialMailDrain(PDO $db,int $limit=2,?callable $transport=null): int {
     $settings=commercialPlatformMail($db,true);if(!$settings['enabled'])return 0;$sent=0;
     for($n=0;$n<$limit;$n++){
@@ -67,10 +91,10 @@ function commercialMailDrain(PDO $db,int $limit=2,?callable $transport=null): in
         try{
             $body=commercialDecrypt($job['body_cipher']);
             if($transport)$transport($job['recipient'],$job['subject'],$body);else{
-                require_once dirname(__DIR__).'/vendor/autoload.php';$mail=new \PHPMailer\PHPMailer\PHPMailer(true);$mail->isSMTP();$mail->Host=$settings['smtp_host'];$mail->Port=(int)$settings['smtp_port'];$mail->SMTPAuth=true;$mail->Username=$settings['smtp_user'];$mail->Password=commercialDecrypt($settings['password_cipher']);$mail->SMTPSecure=$settings['encryption']==='ssl'?'ssl':'tls';$mail->Timeout=10;$mail->CharSet='UTF-8';$mail->setFrom($settings['from_email'],$settings['from_name']);$mail->addAddress($job['recipient']);$mail->Subject=$job['subject'];$mail->Body=$body;$mail->send();
+                commercialDeliverMail($settings,$job['recipient'],$job['subject'],$body);
             }
             $db->prepare('UPDATE commercial_mail_outbox SET sent_at=?,locked_until=NULL,last_error=NULL WHERE id=?')->execute([commercialNow(),$job['id']]);$sent++;
-        }catch(Throwable $e){$retry=(new DateTimeImmutable('now',new DateTimeZone('America/Caracas')))->modify('+10 minutes')->format('Y-m-d H:i:s');$db->prepare('UPDATE commercial_mail_outbox SET locked_until=NULL,next_attempt_at=?,last_error=? WHERE id=?')->execute([$retry,'No se pudo entregar. Revisa la conexión SMTP y la credencial.',$job['id']]);}
+        }catch(Throwable $e){$retry=(new DateTimeImmutable('now',new DateTimeZone('America/Caracas')))->modify('+10 minutes')->format('Y-m-d H:i:s');$safe=($e instanceof RuntimeException&&$e->getPrevious())?$e->getMessage():'No se pudo preparar o entregar el correo. Revisa la clave de cifrado y la configuración.';$db->prepare('UPDATE commercial_mail_outbox SET locked_until=NULL,next_attempt_at=?,last_error=? WHERE id=?')->execute([$retry,mb_substr($safe,0,160),$job['id']]);}
     }return $sent;
 }
 function commercialMailTryDrain(PDO $db): void {

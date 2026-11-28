@@ -7,3 +7,5 @@
 <label>Contraseña de aplicación<input type="password" name="smtp_password" maxlength="1024" autocomplete="new-password"><small><?= $settings['has_password']?'Hay una credencial guardada. Deja vacío para conservarla.':'Aún no hay una credencial guardada.' ?> La credencial se almacena cifrada.</small></label>
 <?php if($settings['has_password']): ?><label class="consent-label"><input type="checkbox" name="remove_password" value="1"><span>Eliminar credencial guardada</span></label><?php endif; ?>
 <p class="form-footnote">Al activar esta configuración, la anterior se desactiva automáticamente. Solo una puede enviar correos.</p><footer class="request-create-actions"><a class="site-button button-outline" href="<?= $e($listUrl) ?>">Volver al listado</a><button type="submit" class="site-button" <?= http_response_code()===409?'disabled':'' ?>>Guardar configuración</button></footer></form></section>
+
+<?php require __DIR__.'/mail-test.php'; ?>

@@ -65,7 +65,7 @@ function commercialChatSend(PDO $db,int $request,string $side,array $user,array 
         if((int)$q->fetchColumn()>=30)throw new InvalidArgumentException('Espera un momento antes de enviar más mensajes.',429);
         $q=$db->prepare('INSERT INTO commercial_chat_messages(request_id,sender_type,sender_id,sender_name,body,client_key,created_at) VALUES(?,?,?,?,?,?,?)');
         $q->execute([$request,$side,$actor,$user[$side==='client'?'full_name':'name'],$body,$key,(new DateTimeImmutable('now',new DateTimeZone('America/Caracas')))->format('Y-m-d H:i:s')]);
-        $id=(int)$db->lastInsertId();$db->prepare('UPDATE commercial_demo_requests SET updated_at=? WHERE id=?')->execute([commercialNow(),$request]);$db->commit();return $id;
+        $id=(int)$db->lastInsertId();$db->prepare('UPDATE commercial_demo_requests SET updated_at=?'.($side==='admin'?',last_admin_activity=?':'').' WHERE id=?')->execute($side==='admin'?[commercialNow(),commercialNow(),$request]:[commercialNow(),$request]);$db->commit();return $id;
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
 function renderCommercialChat(): void {

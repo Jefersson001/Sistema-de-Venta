@@ -138,3 +138,29 @@ Verificación adicional: `test/commercial-mail-profiles-checks.php`, ejecutado d
 ### Entrega de correos desde la cabecera
 
 El cuadro Entrega de avisos se sustituye por un icono de sobre junto a la campana del administrador. Muestra el total pendiente y hasta doce envíos recientes, con destinatario, asunto, fecha y estado (Pendiente, Enviado o Requiere revisión). No expone cuerpos ni enlaces de recuperación. Se actualiza cada treinta segundos y al abrirse. El administrador puede reintentar desde el mismo panel, con CSRF y límite de frecuencia, sin salir de la vista actual. Los clientes y usuarios del ERP no tienen acceso a esta bandeja.
+
+## Cierre funcional en local
+
+### Prueba SMTP desde la ficha
+
+Cada configuración guardada ofrece Probar configuración guardada, con destinatario explícito. Puede probarse una configuración inactiva sin cambiar la activa. La prueba envía un correo real y comprueba conexión, autenticación y aceptación por SMTP; esto no garantiza ubicación en bandeja de entrada (revisar spam). Los cambios pendientes requieren guardarse antes de probar. El servidor exige una cuenta comercial administrativa, CSRF, versión vigente y limita las pruebas a cinco por intervalo.
+
+El diagnóstico identifica credencial cifrada, autenticación, conexión, TLS, rechazo de direcciones y limitación temporal. No muestra la respuesta cruda del servidor ni credenciales. La cola conserva un diagnóstico seguro en el sobre de entrega.
+
+### Procesamiento en XAMPP
+
+`scripts/install-local-commercial-mail.ps1` registra una tarea del usuario de Windows que ejecuta PHP de XAMPP una vez por minuto, sin ventanas visibles ni instancias superpuestas. Funciona con la sesión de Windows abierta, independientemente de que haya visitas al portal. En esta instalación se registró y se verificó un resultado de ejecución 0. La configuración de correo sigue bajo control del administrador; no se activaron perfiles ni se enviaron correos reales de clientes durante las pruebas.
+
+Consultar: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install-local-commercial-mail.ps1 -Status`. Retirar: mismo comando con `-Remove`. La política de ejecución se establece solo para ese proceso, no se modifica la política de Windows. Para otra instalación, ejecutar el instalador en esa computadora.
+
+### Estado y atención
+
+Las fichas consultan `estado-solicitud-demo.php` cada ocho segundos mientras la página está visible, con autenticación y validación de propietario. El cliente ve las fases y el botón Acceder al sistema actualizarse al aprobar o rechazar sin recargar. En administración, si otro usuario cambia la versión, se conservan los textos y se solicita recargar antes de guardar, evitando sobrescribir cambios.
+
+La migración `20261128183522_atencion_administrativa_solicitudes.php` añade `last_admin_activity` a la solicitud comercial. Se actualiza con respuestas del administrador y guardados/decisiones administrativas. Los mensajes del cliente actualizan la actividad general, pero no la última atención administrativa. El filtro Sin atender hace 3 días toma este campo y, cuando nunca hubo atención, la fecha de creación.
+
+### Pruebas sin correo externo
+
+`php test/commercial-site.php --browser` usa una base aislada y un servidor SMTP TLS en localhost que captura los mensajes y no los reenvía. Comprueba el botón de prueba, entrega real al receptor local, fallos de autenticación y destinatario, conexión, cola y reintentos. El certificado se genera temporalmente y se confía solo en el proceso de pruebas; no se desactiva la validación TLS.
+
+La revisión de navegador abre un contexto de cliente independiente del administrador (cookies separadas), aprueba, rechaza y vuelve a aprobar mientras el cliente mantiene su ficha abierta. Comprueba que los estados y el acceso cambian sin recargar. Se mantienen las pruebas móviles, de recuperación y de aislamiento de cuentas.

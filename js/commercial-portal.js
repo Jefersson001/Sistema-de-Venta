@@ -1,5 +1,13 @@
 (() => {
     'use strict';
+    document.querySelector('[data-mail-test]')?.addEventListener('submit',async event=>{
+        event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type=submit]'),result=form.querySelector('[data-mail-test-result]');
+        const config=document.querySelector('form[data-unsaved-form]');
+        if(config&&[...config.elements].some(field=>field.type!=='hidden'&&field.name&&(field.type==='checkbox'?field.checked!==field.defaultChecked:field.tagName==='SELECT'?[...field.options].some(option=>option.selected!==option.defaultSelected):field.value!==field.defaultValue))){result.hidden=false;result.className='form-errors';result.textContent='Guarda los cambios de configuración antes de probar.';return;}
+        button.disabled=true;result.hidden=false;result.className='';result.textContent='Probando conexión y envío…';
+        try{const response=await fetch(form.action,{method:'POST',credentials:'same-origin',body:new FormData(form),headers:{Accept:'application/json'}}),data=await response.json();result.className=response.ok?'form-success':'form-errors';result.textContent=data.message||data.error||'No se pudo completar la prueba.';}
+        catch{result.className='form-errors';result.textContent='No pudimos conectar con el portal. Inténtalo nuevamente.';}finally{button.disabled=false;}
+    });
     const profile=document.querySelector('[data-profile-dialog]'),profileTrigger=document.querySelector('[data-profile-open]');
     if(profile&&profileTrigger){
         const open=()=>{profile.showModal();document.body.style.overflow='hidden';};

@@ -5,8 +5,10 @@ require_once __DIR__.'/auth-server.php';
 require_once dirname(__DIR__).'/php/commercial-portal-auth.php';
 require_once dirname(__DIR__).'/php/commercial-admin-auth.php';
 function portalCheck(bool $ok,string $message): void {if(!$ok)throw new RuntimeException($message);}
-$server=null;$cookies=[];
+require_once __DIR__.'/commercial-smtp-fixture.php';
+$server=null;$cookies=[];$smtpFixture=null;
 try{
+    $smtpFixture=startCommercialSmtpFixture();
     $server=startAuthTestServer();$db=$server['db'];
     $baseMigration=require dirname(__DIR__).'/php/migrations/versioned/20261127173632_solicitudes_demo_sitio_comercial.php';$baseMigration($db);
     // A legacy anonymous request must survive, but must never be claimed by email.
@@ -32,6 +34,8 @@ try{
     $legacyMail=$db->query('SELECT * FROM commercial_platform_settings WHERE id=1')->fetch();
     $profilesMigration=require dirname(__DIR__).'/php/migrations/versioned/20261128180702_configuraciones_correo_portal_multiples.php';$profilesMigration($db);$profilesMigration($db);
     $importedMail=$db->query('SELECT * FROM commercial_mail_profiles LIMIT 1')->fetch();foreach(['smtp_user','password_cipher','from_email','from_name','public_url','enabled','version'] as $key)portalCheck($legacyMail[$key]===$importedMail[$key],'Profile migration lost legacy mail configuration: '.$key);
+    if(in_array('last_admin_activity',$db->query('SHOW COLUMNS FROM commercial_demo_requests')->fetchAll(PDO::FETCH_COLUMN),true))$db->exec('ALTER TABLE commercial_demo_requests DROP COLUMN last_admin_activity');
+    $attentionMigration=require dirname(__DIR__).'/php/migrations/versioned/20261128183522_atencion_administrativa_solicitudes.php';$attentionMigration($db);$attentionMigration($db);
     portalCheck(!$db->query("SELECT table_name FROM company_schema_tables WHERE table_name IN ('commercial_portal_accounts','commercial_demo_requests','commercial_demo_events')")->fetchColumn(),'Portal leaked into company ownership.');
     $token=prepareFirstAdministrator($db);$password=bin2hex(random_bytes(12));$login='portal.admin.'.bin2hex(random_bytes(4));$admin=createFirstAdministrator($db,['name'=>'Portal Admin','login'=>$login,'password'=>$password,'password_confirmation'=>$password],hash('sha256',$token));$db->exec('SET @nexo_company_id=1,@nexo_actor_id='.$admin);
     foreach(['guest','one','two','admin','erpadmin','setupother','expired','readonly','adminother'] as $key)$cookies[$key]=tempnam(sys_get_temp_dir(),'portal-qa-');
@@ -99,6 +103,8 @@ try{
     // Approval only publishes the login link; provisioning stays manual.
     require __DIR__.'/commercial-chat-checks.php';
     require __DIR__.'/commercial-account-checks.php';
+    require __DIR__.'/commercial-smtp-checks.php';
+    require __DIR__.'/commercial-attention-checks.php';
     [, $beforeApproval]=authTestRequest($server,'/portal-demo.php',$cookies['one']);portalCheck(!str_contains($beforeApproval,'data-system-access'),'Login link is visible before approval.');
     $countsBeforeApproval=[];foreach(['auth_users','business_company','company_user_access'] as $table)$countsBeforeApproval[$table]=(int)$db->query('SELECT COUNT(*) FROM '.$table)->fetchColumn();
     $approve=$update;$approve['action']='approve';$approve['version']=(string)$db->query('SELECT version FROM commercial_demo_requests WHERE id='.(int)$lead['id'])->fetchColumn();
@@ -175,4 +181,4 @@ try{
     $db->prepare('UPDATE commercial_admin_accounts SET active=0 WHERE id=?')->execute([$commercialAdmin]);portalCheck(authTestRequest($server,'/solicitudes-demo.php',$cookies['adminother'])[0]===303,'Disabled commercial admin retained access.');
     $adminMigration($db);$adminMigration($db);portalCheck((int)$db->query('SELECT COUNT(*) FROM commercial_admin_accounts')->fetchColumn()===1,'Repeated admin migration changed accounts.');
     echo "PASS: portal registration/login, isolated accounts, private ERP, owner-scoped requests, retry protection, public history/private notes, password rotation, logout, rate limiting and repeat migration.\n";
-}finally{foreach($cookies as $cookie)if(is_file($cookie))unlink($cookie);if($server)stopAuthTestServer($server);}
+}finally{foreach($cookies as $cookie)if(is_file($cookie))unlink($cookie);if($server)stopAuthTestServer($server);if($smtpFixture)stopCommercialSmtpFixture($smtpFixture); }
