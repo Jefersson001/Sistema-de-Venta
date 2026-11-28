@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/connection.php';
 require_once __DIR__.'/commercial-content.php';
+require_once __DIR__.'/commercial-platform-mail.php';
 function commercialText(mixed $value,int $max,bool $required=false): string {
     if(!is_string($value)||mb_strlen($value)>$max||str_contains($value,"\0"))throw new InvalidArgumentException('Revisa la longitud y el formato de los campos.');
     $value=trim($value);if($required&&$value==='')throw new InvalidArgumentException('Completa los campos obligatorios.');return $value;
@@ -40,9 +41,9 @@ function commercialSaveDemo(PDO $db,array $data,string $key,string $ip,?int $own
         $expired=$limit['window_started']<=$now->modify('-1 hour')->format('Y-m-d H:i:s');$hits=$expired?0:(int)$limit['hits'];
         if($hits>=5)throw new InvalidArgumentException('Ya recibimos varias solicitudes desde esta conexión. Inténtalo más tarde.',429);
         $db->prepare('UPDATE commercial_demo_rate_limits SET hits=?,window_started=? WHERE bucket=?')->execute([$hits+1,$expired?$now->format('Y-m-d H:i:s'):$limit['window_started'],$bucket]);
-        $fields=array_keys($data);$q=$db->prepare('INSERT INTO commercial_demo_requests (request_key,payload_hash,'.implode(',',$fields).',consented_at,internal_notes) VALUES ('.implode(',',array_fill(0,count($fields)+4,'?')).')');$q->execute(array_merge([$key,$hash],array_values($data),[$now->format('Y-m-d H:i:s'),'']));
+        $fields=array_keys($data);$q=$db->prepare('INSERT INTO commercial_demo_requests (request_key,payload_hash,'.implode(',',$fields).',consented_at,internal_notes,updated_at) VALUES ('.implode(',',array_fill(0,count($fields)+5,'?')).')');$q->execute(array_merge([$key,$hash],array_values($data),[$now->format('Y-m-d H:i:s'),'',$now->format('Y-m-d H:i:s')]));
         $id=(int)$db->lastInsertId();
-        if($owner!==null){$db->prepare('INSERT INTO commercial_demo_events(request_id,status,message) VALUES(?,?,?)')->execute([$id,'new','Recibimos tu solicitud de demostración.']);commercialChatSystemEvent($db,(int)$db->lastInsertId());}
+        if($owner!==null){$db->prepare('INSERT INTO commercial_demo_events(request_id,status,message) VALUES(?,?,?)')->execute([$id,'new','Recibimos tu solicitud de demostración.']);commercialChatSystemEvent($db,(int)$db->lastInsertId());commercialNotifyDemo($db,$id,'new');}
         $db->commit();return $id;
     }catch(Throwable $e){
         if($db->inTransaction())$db->rollBack();
@@ -64,12 +65,16 @@ function commercialUpdateDemo(PDO $db,array $input,int $actor): void {
             $q=$db->prepare('SELECT id FROM commercial_portal_accounts WHERE id=? FOR UPDATE');$q->execute([$owner]);$q->fetchColumn();
             if($status!=='rejected'&&commercialBlockingDemo($db,(int)$owner,(int)$id))throw new InvalidArgumentException('Este cliente ya tiene otra solicitud sin rechazar. No puedes reabrir esta solicitud mientras exista la otra.',409);
         }
-        $q=$db->prepare('SELECT status,public_message FROM commercial_demo_requests WHERE id=? AND version=? FOR UPDATE');$q->execute([$id,$version]);$previous=$q->fetch();
+        $q=$db->prepare('SELECT status,public_message,rejection_reason FROM commercial_demo_requests WHERE id=? AND version=? FOR UPDATE');$q->execute([$id,$version]);$previous=$q->fetch();
         if(!$previous)throw new InvalidArgumentException('La solicitud cambió. Recarga antes de guardar.',409);
-        if(!array_key_exists('public_message',$input))$message=$previous['public_message']??'';
+        $reason=$previous['rejection_reason'];
+        if($status==='rejected'&&$previous['status']!=='rejected'){$reason=commercialText($input['rejection_reason']??$input['public_message']??'',2000,true);$message='Motivo del rechazo: '.$reason;}
+        elseif($status==='approved')$reason=null;
+        if(!array_key_exists('public_message',$input)&&!($status==='rejected'&&$previous['status']!=='rejected'))$message=$previous['public_message']??'';
         if($status==='approved'&&$previous['status']!=='approved'&&($message===''||$message===($previous['public_message']??'')))$message='Tu demo fue aprobada. Ya puedes ir al login del sistema con el usuario y la contraseña que te haya entregado administración.';
-        $q=$db->prepare('UPDATE commercial_demo_requests SET status=?,internal_notes=?,public_message=?,updated_by=NULL,updated_by_commercial_admin=?,version=version+1 WHERE id=? AND version=?');$q->execute([$status,$notes,$message,$actor,$id,$version]);
+        $q=$db->prepare('UPDATE commercial_demo_requests SET status=?,internal_notes=?,public_message=?,updated_by=NULL,updated_by_commercial_admin=?,version=version+1,rejection_reason=?,updated_at=? WHERE id=? AND version=?');$q->execute([$status,$notes,$message,$actor,$reason,commercialNow(),$id,$version]);
         if($status!==$previous['status']||$message!==($previous['public_message']??'')){$db->prepare('INSERT INTO commercial_demo_events(request_id,status,message) VALUES(?,?,?)')->execute([$id,$status,$message]);commercialChatSystemEvent($db,(int)$db->lastInsertId());}
+        if($status!==$previous['status'])commercialNotifyDemo($db,(int)$id,'status');
         $db->commit();
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }

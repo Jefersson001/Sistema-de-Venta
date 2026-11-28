@@ -14,7 +14,7 @@ function commercialPortalUser(): ?array {
     authStartSession();$id=filter_var($_SESSION['portal_account_id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
     if(!$id)return null;
     if(time()-(int)($_SESSION['portal_seen']??0)>1800||time()-(int)($_SESSION['portal_started']??0)>28800){commercialPortalForget();return null;}
-    $q=createDatabaseConnection(true)->prepare('SELECT id,full_name,business_name,email,phone,active,auth_version FROM commercial_portal_accounts WHERE id=?');$q->execute([$id]);$user=$q->fetch();
+    $q=createDatabaseConnection(true)->prepare('SELECT id,full_name,business_name,email,phone,active,auth_version,profile_version FROM commercial_portal_accounts WHERE id=?');$q->execute([$id]);$user=$q->fetch();
     if(!$user||!(int)$user['active']||(int)$user['auth_version']!==(int)($_SESSION['portal_auth_version']??0)){commercialPortalForget();return null;}
     $_SESSION['portal_seen']=time();return $user;
 }

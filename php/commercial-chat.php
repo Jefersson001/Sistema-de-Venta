@@ -8,24 +8,33 @@ function commercialChatRequest(PDO $db,int $request,string $side,int $actor): ar
     if(!$row||($side==='client'&&(int)$row['portal_account_id']!==$actor))throw new InvalidArgumentException('Solicitud no disponible.',404);
     return $row;
 }
+function commercialChatUnreadCondition(string $side): string {
+    // Decisions are shared system events, not human messages. Only their owner
+    // receives them; administrators should not be notified of their own actions.
+    return $side==='client'?"(m.sender_type=? OR (m.sender_type='system' AND EXISTS (SELECT 1 FROM commercial_demo_events e WHERE e.id=m.event_id AND e.status IN ('approved','rejected'))))":'m.sender_type=?';
+}
 function commercialChatUnread(PDO $db,string $side,int $actor,array $ids): array {
     if(!$ids)return [];
     $ids=array_values(array_unique(array_map('intval',$ids)));$other=$side==='client'?'admin':'client';
-    $q=$db->prepare('SELECT m.request_id,COUNT(*) AS quantity FROM commercial_chat_messages m LEFT JOIN commercial_chat_reads r ON r.request_id=m.request_id AND r.reader_type=? AND r.reader_id=? WHERE m.request_id IN ('.implode(',',array_fill(0,count($ids),'?')).') AND m.sender_type=? AND m.id>COALESCE(r.last_message_id,0) GROUP BY m.request_id');
+    $q=$db->prepare('SELECT m.request_id,COUNT(*) AS quantity FROM commercial_chat_messages m LEFT JOIN commercial_chat_reads r ON r.request_id=m.request_id AND r.reader_type=? AND r.reader_id=? WHERE m.request_id IN ('.implode(',',array_fill(0,count($ids),'?')).') AND '.commercialChatUnreadCondition($side).' AND m.id>COALESCE(r.last_message_id,0) GROUP BY m.request_id');
     $q->execute(array_merge([$side,$actor],$ids,[$other]));return $q->fetchAll(PDO::FETCH_KEY_PAIR);
 }
 function commercialChatNotifications(PDO $db,string $side,int $actor): array {
     $other=$side==='client'?'admin':'client';
-    $from=' FROM commercial_chat_messages m JOIN commercial_demo_requests d ON d.id=m.request_id LEFT JOIN commercial_chat_reads r ON r.request_id=m.request_id AND r.reader_type=? AND r.reader_id=? WHERE m.sender_type=? AND m.id>COALESCE(r.last_message_id,0)';
+    $from=' FROM commercial_chat_messages m JOIN commercial_demo_requests d ON d.id=m.request_id LEFT JOIN commercial_chat_reads r ON r.request_id=m.request_id AND r.reader_type=? AND r.reader_id=? WHERE '.commercialChatUnreadCondition($side).' AND m.id>COALESCE(r.last_message_id,0)';
     $params=[$side,$actor,$other];
     if($side==='client'){$from.=' AND d.portal_account_id=?';$params[]=$actor;}
     $q=$db->prepare('SELECT COUNT(*)'.$from);$q->execute($params);$total=(int)$q->fetchColumn();
     $q=$db->prepare('SELECT m.request_id,COUNT(*) AS quantity,MAX(m.id) AS latest_id'.$from.' GROUP BY m.request_id ORDER BY latest_id DESC LIMIT 12');$q->execute($params);$groups=$q->fetchAll();$items=[];
     if($groups){
         $ids=array_map(static fn($group)=>(int)$group['latest_id'],$groups);
-        $q=$db->query('SELECT m.id,m.sender_name,m.body,m.created_at,d.business_name FROM commercial_chat_messages m JOIN commercial_demo_requests d ON d.id=m.request_id WHERE m.id IN ('.implode(',',$ids).')');$messages=[];
+        $q=$db->query('SELECT m.id,m.sender_type,m.sender_name,m.body,m.created_at,d.business_name,e.status AS event_status FROM commercial_chat_messages m JOIN commercial_demo_requests d ON d.id=m.request_id LEFT JOIN commercial_demo_events e ON e.id=m.event_id WHERE m.id IN ('.implode(',',$ids).')');$messages=[];
         foreach($q->fetchAll() as $message)$messages[(int)$message['id']]=$message;
-        foreach($groups as $group){$message=$messages[(int)$group['latest_id']];$items[]=['request_id'=>(int)$group['request_id'],'count'=>(int)$group['quantity'],'name'=>$side==='admin'?$message['business_name']:$message['sender_name'],'preview'=>mb_substr($message['body'],0,140),'created_at'=>$message['created_at']];}
+        foreach($groups as $group){
+            $message=$messages[(int)$group['latest_id']];$kind=$message['sender_type']==='system'?$message['event_status']:'message';
+            $preview=$message['body'];if(in_array($kind,['approved','rejected'],true))$preview=preg_replace('/^(approved|rejected):?\s*/','',$preview);
+            $items[]=['request_id'=>(int)$group['request_id'],'count'=>(int)$group['quantity'],'kind'=>$kind,'name'=>$kind==='approved'?'Demostración aprobada':($kind==='rejected'?'Demostración rechazada':($side==='admin'?$message['business_name']:$message['sender_name'])),'preview'=>mb_substr($preview,0,140),'created_at'=>$message['created_at']];
+        }
     }
     return ['total'=>$total,'items'=>$items];
 }
@@ -56,7 +65,7 @@ function commercialChatSend(PDO $db,int $request,string $side,array $user,array 
         if((int)$q->fetchColumn()>=30)throw new InvalidArgumentException('Espera un momento antes de enviar más mensajes.',429);
         $q=$db->prepare('INSERT INTO commercial_chat_messages(request_id,sender_type,sender_id,sender_name,body,client_key,created_at) VALUES(?,?,?,?,?,?,?)');
         $q->execute([$request,$side,$actor,$user[$side==='client'?'full_name':'name'],$body,$key,(new DateTimeImmutable('now',new DateTimeZone('America/Caracas')))->format('Y-m-d H:i:s')]);
-        $id=(int)$db->lastInsertId();$db->commit();return $id;
+        $id=(int)$db->lastInsertId();$db->prepare('UPDATE commercial_demo_requests SET updated_at=? WHERE id=?')->execute([commercialNow(),$request]);$db->commit();return $id;
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
 function renderCommercialChat(): void {

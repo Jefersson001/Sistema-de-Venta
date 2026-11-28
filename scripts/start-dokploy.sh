@@ -23,5 +23,8 @@ else
 fi
 php "$APP_DIR/php/prepare-upload-request-limits.php" "$NGINX_CONFIG" "$ASSETS_DIR/php-fpm.conf"
 nginx -t -c "$NGINX_CONFIG"
+if [ -f "$APP_DIR/scripts/commercial-mail-worker.sh" ]; then
+    sh "$APP_DIR/scripts/commercial-mail-worker.sh" &
+fi
 php-fpm -y "$ASSETS_DIR/php-fpm.conf" &
 exec nginx -c "$NGINX_CONFIG"

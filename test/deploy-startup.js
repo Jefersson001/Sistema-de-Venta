@@ -22,6 +22,7 @@ base[pathKey] = path.join(root, 'bin') + path.delimiter + (base[pathKey] || '');
 try {
     for (const dir of ['scripts', 'php', 'bin', 'assets/scripts']) fs.mkdirSync(path.join(root, dir), { recursive: true });
     fs.copyFileSync(source, script);
+    fs.writeFileSync(path.join(root,'scripts/commercial-mail-worker.sh'),'#!/bin/sh\nprintf "commercial-worker\\n" >> "$START_LOG"\n');
     fs.writeFileSync(path.join(root, 'php/migrate.php'), '<?php');
     fs.writeFileSync(path.join(root, 'php/prepare-upload-storage.php'), '<?php');
     fs.writeFileSync(path.join(root, 'php/prepare-upload-request-limits.php'), '<?php');
@@ -44,6 +45,7 @@ try {
     assert.ok(normal.events[1].startsWith('storage ') && normal.events[1].endsWith('/assets/php-fpm.conf'));
     assert.ok(normal.events.some(event => event.startsWith('render ')));
     assert.ok(normal.events.includes('nginx'));
+    assert.ok(normal.events.includes('commercial-worker'),'El procesador de correo comercial debe arrancar con el contenedor.');
     const limitsIndex=normal.events.findIndex(event=>event.startsWith('limits '));
     assert.ok(limitsIndex>normal.events.findIndex(event=>event.startsWith('render ')));
     assert.ok(limitsIndex<normal.events.indexOf('nginx-test')&&normal.events.indexOf('nginx-test')<normal.events.indexOf('nginx'));

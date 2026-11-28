@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/commercial-portal-auth.php';
 require_once __DIR__.'/ui-icons.php';
 require_once __DIR__.'/commercial-chat.php';
+require_once __DIR__.'/commercial-account-services.php';
 
 function renderCommercialPortal(): void {
     authStartSession();authPrivacyHeaders();$unread=[];$errors=[];$input=[];$user=null;$rows=[];$events=[];$pages=1;$current=1;
@@ -29,12 +30,14 @@ function renderCommercialPortal(): void {
                 commercialPortalSession($account);header('Location: '.authBasePath().'/portal-demo.php',true,303);return;
             }
             if(!$user){header('Location: '.authBasePath().'/portal-demo.php?view=login',true,303);return;}
+            if($action==='profile'){commercialUpdateProfile($db,(int)$user['id'],$_POST);$_SESSION['portal_success']='Datos actualizados.';header('Location: '.authBasePath().'/portal-demo.php?section=cuenta',true,303);return;}
             if($action==='request'){
                 $key=$_POST['request_key']??null;
                 if(!is_string($key)||!isset($_SESSION['commercial_form_keys'][$key])||$_SESSION['commercial_form_keys'][$key]<time()-7200)throw new InvalidArgumentException('El formulario venció. Recarga e inténtalo de nuevo.',403);
                 if(($_POST['website']??'')!=='')throw new InvalidArgumentException('No se pudo validar la solicitud.');
                 $data=commercialValidateDemo(array_replace($_POST,array_intersect_key($user,array_flip(['full_name','business_name','email','phone']))));
                 commercialSaveDemo($db,$data,$key,$_SERVER['REMOTE_ADDR']??'',(int)$user['id']);
+                commercialMailTryDrain($db);
                 $_SESSION['portal_success']='Recibimos tu solicitud. Aquí podrás consultar su seguimiento.';header('Location: '.authBasePath().'/portal-demo.php?solicitud=recibida',true,303);return;
             }
             if($action==='password'){

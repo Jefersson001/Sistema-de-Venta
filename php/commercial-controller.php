@@ -18,6 +18,7 @@ function renderCommercialRequests(): void {
     if(!in_array($method,['GET','POST'],true)){header('Allow: GET, POST');authStop(405,'Método no admitido.');}
     $db=createDatabaseConnection(true);
     $status=is_string($_GET['status']??null)&&isset(commercialStatuses()[$_GET['status']])?$_GET['status']:'';$search=is_string($_GET['q']??null)?mb_substr(trim($_GET['q']),0,160):'';
+    $sort=($_GET['sort']??'')==='oldest'?'oldest':'newest';$attention=($_GET['attention']??'')==='stale'?'stale':'';
     $requestedPage=max(1,(int)($_GET['page']??1));$tab=($_POST['active_tab']??$_GET['tab']??'datos');if(!is_string($tab)||!in_array($tab,['datos','seguimiento','notas'],true))$tab='datos';
     $recordRequested=$method==='POST'||isset($_GET['request']);$recordId=filter_var($method==='POST'?($_POST['id']??null):($_GET['request']??null),FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
     if($method==='POST')try{
@@ -25,11 +26,12 @@ function renderCommercialRequests(): void {
         if(isset($_GET['request'])&&filter_var($_GET['request'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]])!==$recordId)throw new InvalidArgumentException('La ficha no coincide con la solicitud enviada.',403);
         $action=$_POST['action']??'save';if(!in_array($action,['save','approve','reject'],true))throw new InvalidArgumentException('Acción no disponible.');
         $changes=$_POST;if($action==='approve')$changes['status']='approved';if($action==='reject')$changes['status']='rejected';
-        commercialUpdateDemo($db,$changes,(int)$user['id']);header('Location: '.authBasePath().'/solicitudes-demo.php?'.http_build_query(['request'=>(int)$recordId,'tab'=>$tab,'status'=>$status,'q'=>$search,'page'=>$requestedPage,'saved'=>'1']),true,303);return;
+        commercialUpdateDemo($db,$changes,(int)$user['id']);commercialMailTryDrain($db);header('Location: '.authBasePath().'/solicitudes-demo.php?'.http_build_query(['request'=>(int)$recordId,'tab'=>$tab,'status'=>$status,'q'=>$search,'page'=>$requestedPage,'sort'=>$sort,'attention'=>$attention,'saved'=>'1']),true,303);return;
     }catch(InvalidArgumentException $e){http_response_code(in_array($e->getCode(),[403,409],true)?$e->getCode():422);$errors[]=$e->getMessage();}
     $where=[];$params=[];if($status!==''){$where[]='status=?';$params[]=$status;}if($search!==''){$where[]='(full_name LIKE ? OR business_name LIKE ? OR email LIKE ? OR phone LIKE ?)';array_push($params,...array_fill(0,4,'%'.$search.'%'));}
+    if($attention==='stale'){$where[]="status IN ('new','contacted','scheduled') AND created_at<=?";$params[]=(new DateTimeImmutable('now',new DateTimeZone('America/Caracas')))->modify('-3 days')->format('Y-m-d H:i:s');}
     $where=$where?' WHERE '.implode(' AND ',$where):'';$q=$db->prepare('SELECT COUNT(*) FROM commercial_demo_requests'.$where);$q->execute($params);$total=(int)$q->fetchColumn();
-    $pages=max(1,(int)ceil($total/20));$current=min(max(1,(int)($_GET['page']??1)),$pages);$q=$db->prepare('SELECT * FROM commercial_demo_requests'.$where.' ORDER BY created_at DESC,id DESC LIMIT 20 OFFSET '.(($current-1)*20));$q->execute($params);$rows=$q->fetchAll();
+    $pages=max(1,(int)ceil($total/20));$current=min(max(1,(int)($_GET['page']??1)),$pages);$q=$db->prepare('SELECT * FROM commercial_demo_requests'.$where.' ORDER BY created_at '.($sort==='oldest'?'ASC':'DESC').',id '.($sort==='oldest'?'ASC':'DESC').' LIMIT 20 OFFSET '.(($current-1)*20));$q->execute($params);$rows=$q->fetchAll();
     $summary=array_fill_keys(array_keys(commercialStatuses()),0);foreach($db->query('SELECT status,COUNT(*) AS quantity FROM commercial_demo_requests GROUP BY status')->fetchAll() as $count)if(isset($summary[$count['status']]))$summary[$count['status']]=(int)$count['quantity'];
     if($recordRequested){
         if($recordId){$q=$db->prepare('SELECT * FROM commercial_demo_requests WHERE id=?');$q->execute([$recordId]);$record=$q->fetch()?:null;}
@@ -40,7 +42,7 @@ function renderCommercialRequests(): void {
             if($method==='POST'&&$errors&&authCheckCsrf($_POST['csrf']??null))foreach(array_keys($edit) as $key)if(is_string($_POST[$key]??null)&&mb_strlen($_POST[$key])<=2000)$edit[$key]=$_POST[$key];
         }
     }
-    $context=['status'=>$status,'q'=>$search,'page'=>$current];$base=authBasePath();$listUrl=$base.'/solicitudes-demo.php?'.http_build_query($context);
+    $context=['status'=>$status,'q'=>$search,'page'=>$current,'sort'=>$sort,'attention'=>$attention];$base=authBasePath();$listUrl=$base.'/solicitudes-demo.php?'.http_build_query($context);
     $unread=$user?commercialChatUnread($db,'admin',(int)$user['id'],array_column($rows,'id')):[];
     $statuses=commercialStatuses();$plans=commercialPlans();$sectors=commercialSectors();$e='authEscape';require dirname(__DIR__).'/html/commercial/requests.php';
 }

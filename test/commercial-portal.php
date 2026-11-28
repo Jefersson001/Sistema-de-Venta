@@ -20,6 +20,18 @@ try{
     $db->prepare('INSERT INTO commercial_demo_events(request_id,status,message) VALUES(?,?,?)')->execute([$legacyId,'new','Legacy shared history']);
     $chatMigration=require dirname(__DIR__).'/php/migrations/versioned/20261128162513_conversaciones_portal_comercial.php';$chatMigration($db);$chatMigration($db);
     portalCheck((int)$db->query("SELECT COUNT(*) FROM commercial_chat_messages WHERE body LIKE '%Legacy shared history%'")->fetchColumn()===1,'Chat migration did not preserve old shared history exactly once.');
+    portalCheck(str_starts_with((string)$db->query('SELECT DATABASE()')->fetchColumn(),'nexo_auth_test_'),'Migration fixture is not isolated.');
+    $oldData=$db->query('SELECT id,request_key,payload_hash,requirements,status FROM commercial_demo_requests ORDER BY id')->fetchAll();
+    $db->exec('DROP TABLE IF EXISTS commercial_platform_settings,commercial_mail_outbox,commercial_password_resets');
+    $db->exec('ALTER TABLE commercial_demo_requests DROP COLUMN updated_at,DROP COLUMN rejection_reason');
+    $db->exec('ALTER TABLE commercial_portal_accounts DROP COLUMN profile_version');
+    $platformMigration=require dirname(__DIR__).'/php/migrations/versioned/20261128170028_mejoras_gestion_portal_comercial.php';$platformMigration($db);$platformMigration($db);
+    portalCheck($oldData===$db->query('SELECT id,request_key,payload_hash,requirements,status FROM commercial_demo_requests ORDER BY id')->fetchAll(),'Platform upgrade lost existing request data.');
+    $db->exec('DROP TABLE IF EXISTS commercial_mail_profiles');
+    $db->prepare('UPDATE commercial_platform_settings SET smtp_user=?,password_cipher=?,from_email=?,from_name=?,public_url=? WHERE id=1')->execute(['legacy@example.test','opaque-legacy-cipher','legacy@example.test','Legacy sender','https://legacy.example.test']);
+    $legacyMail=$db->query('SELECT * FROM commercial_platform_settings WHERE id=1')->fetch();
+    $profilesMigration=require dirname(__DIR__).'/php/migrations/versioned/20261128180702_configuraciones_correo_portal_multiples.php';$profilesMigration($db);$profilesMigration($db);
+    $importedMail=$db->query('SELECT * FROM commercial_mail_profiles LIMIT 1')->fetch();foreach(['smtp_user','password_cipher','from_email','from_name','public_url','enabled','version'] as $key)portalCheck($legacyMail[$key]===$importedMail[$key],'Profile migration lost legacy mail configuration: '.$key);
     portalCheck(!$db->query("SELECT table_name FROM company_schema_tables WHERE table_name IN ('commercial_portal_accounts','commercial_demo_requests','commercial_demo_events')")->fetchColumn(),'Portal leaked into company ownership.');
     $token=prepareFirstAdministrator($db);$password=bin2hex(random_bytes(12));$login='portal.admin.'.bin2hex(random_bytes(4));$admin=createFirstAdministrator($db,['name'=>'Portal Admin','login'=>$login,'password'=>$password,'password_confirmation'=>$password],hash('sha256',$token));$db->exec('SET @nexo_company_id=1,@nexo_actor_id='.$admin);
     foreach(['guest','one','two','admin','erpadmin','setupother','expired','readonly','adminother'] as $key)$cookies[$key]=tempnam(sys_get_temp_dir(),'portal-qa-');
@@ -86,6 +98,7 @@ try{
     portalCheck((int)$db->query('SELECT COUNT(*) FROM commercial_demo_events WHERE request_id='.(int)$lead['id'])->fetchColumn()===2,'Private note added public history.');
     // Approval only publishes the login link; provisioning stays manual.
     require __DIR__.'/commercial-chat-checks.php';
+    require __DIR__.'/commercial-account-checks.php';
     [, $beforeApproval]=authTestRequest($server,'/portal-demo.php',$cookies['one']);portalCheck(!str_contains($beforeApproval,'data-system-access'),'Login link is visible before approval.');
     $countsBeforeApproval=[];foreach(['auth_users','business_company','company_user_access'] as $table)$countsBeforeApproval[$table]=(int)$db->query('SELECT COUNT(*) FROM '.$table)->fetchColumn();
     $approve=$update;$approve['action']='approve';$approve['version']=(string)$db->query('SELECT version FROM commercial_demo_requests WHERE id='.(int)$lead['id'])->fetchColumn();
@@ -95,12 +108,20 @@ try{
     portalCheck($db->query('SELECT status FROM commercial_demo_requests WHERE id='.(int)$lead['id'])->fetchColumn()==='approved','Approve button did not set approved status.');
     [, $approvedHome]=authTestRequest($server,'/portal-demo.php',$cookies['one']);portalCheck(!str_contains($approvedHome,'data-system-access'),'Login button must appear only inside an approved request.');
     [, $approvedDetail]=authTestRequest($server,'/portal-demo.php?request='.$lead['id'],$cookies['one']);portalCheck(str_contains($approvedDetail,'data-system-access'),'Approved detail has no login button.');
+    $decisionNotices=commercialChatNotifications($db,'client',(int)$account['id']);$decisionItems=array_values(array_filter($decisionNotices['items'],static fn($item)=>$item['request_id']===(int)$lead['id']));portalCheck(count($decisionItems)===1&&$decisionItems[0]['kind']==='approved','Approval missing from notification bell.');
+    portalCheck((int)(commercialChatUnread($db,'client',(int)$account['id'],[(int)$lead['id']])[$lead['id']]??0)===1,'Approval missing from request unread count.');
+    portalCheck(!in_array((int)$lead['id'],array_column(commercialChatNotifications($db,'client',(int)$db->query("SELECT id FROM commercial_portal_accounts WHERE email='other@example.test'")->fetchColumn())['items'],'request_id'),true),'Approval notification leaked to another client.');
+    portalCheck(!in_array((int)$lead['id'],array_column(commercialChatNotifications($db,'admin',(int)$commercialAdmin)['items'],'request_id'),true),'Admin received their own approval as unread.');
+    $lastDecision=(int)$db->query('SELECT MAX(id) FROM commercial_chat_messages WHERE request_id='.(int)$lead['id'])->fetchColumn();
+    portalCheck(authTestRequest($server,'/conversacion-demo.php?side=client&request='.$lead['id'],$cookies['one'],['csrf'=>authTestToken($approvedDetail),'action'=>'read','last_id'=>$lastDecision])[0]===200,'Could not mark approval read.');
+    portalCheck(!in_array((int)$lead['id'],array_column(commercialChatNotifications($db,'client',(int)$account['id'])['items'],'request_id'),true),'Read approval remained in notifications.');
     [, $otherHome]=authTestRequest($server,'/portal-demo.php',$cookies['two']);portalCheck(!str_contains($otherHome,'data-system-access'),'Approval enabled another client.');
     foreach($countsBeforeApproval as $table=>$count)portalCheck((int)$db->query('SELECT COUNT(*) FROM '.$table)->fetchColumn()===$count,'Approval unexpectedly provisioned ERP data.');
     portalCheck(authTestRequest($server,'/solicitudes-demo.php',$cookies['admin'],$approve)[0]===409,'Stale approval was accepted.');
     $reject=$approve;$reject['action']='reject';$reject['version']=(string)$db->query('SELECT version FROM commercial_demo_requests WHERE id='.(int)$lead['id'])->fetchColumn();
     portalCheck(authTestRequest($server,'/solicitudes-demo.php',$cookies['admin'],$reject)[0]===303,'One-click rejection failed.');
     [, $rejectedHome]=authTestRequest($server,'/portal-demo.php',$cookies['one']);portalCheck(!str_contains($rejectedHome,'data-system-access'),'Rejected request still shows login button.');
+    $rejectionNotices=commercialChatNotifications($db,'client',(int)$account['id']);$rejectionItems=array_values(array_filter($rejectionNotices['items'],static fn($item)=>$item['request_id']===(int)$lead['id']));portalCheck(count($rejectionItems)===1&&$rejectionItems[0]['kind']==='rejected'&&$rejectionItems[0]['count']===1,'Rejection missing from notification bell.');
     // Only rejection permits a new request; closing is not equivalent to rejection.
     foreach(['new','contacted','scheduled','approved','closed'] as $blockingStatus){
         $version=(int)$db->query('SELECT version FROM commercial_demo_requests WHERE id='.(int)$lead['id'])->fetchColumn();

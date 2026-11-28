@@ -1,4 +1,22 @@
 /* Commercial website and demo portal only. The operational ERP keeps its styles. */
+.management-tabs{display:flex;gap:22px;border-bottom:1px solid #e3eaf4;margin-bottom:24px;flex-wrap:wrap}
+.management-tabs a{padding:12px 0;color:#60728b;font-size:.875rem;border-bottom:3px solid transparent}
+.management-tabs [aria-current=page]{color:#007554;border-color:#00865f;font-weight:650}
+.management-email{display:block;color:#60728b;font-size:.75rem;margin-top:5px;overflow-wrap:anywhere}
+.pending-age{display:block;color:#99620a;font-size:.75rem;margin-top:7px;font-weight:500}
+.commercial-mail-reminder{font-size:.8125rem;color:#60728b;margin:16px 0}
+.commercial-mail-reminder a{color:#007554;text-decoration:underline}
+.workspace-password-dialog textarea{width:100%;box-sizing:border-box;min-height:130px;font:inherit;line-height:1.6;padding:12px;border:1px solid #d5dfeb;border-radius:9px;resize:vertical}
+.commercial-admin-access-main{width:min(500px,calc(100% - 32px));margin:48px auto}
+.commercial-admin-access-main .demo-form-card{padding:28px}
+.commercial-admin-access-main .site-text-link{display:inline-flex;margin-top:18px}
+.commercial-admin .admin-filters{flex-wrap:wrap}
+.commercial-admin .admin-filters>label{min-width:130px;flex:1}
+.commercial-admin .admin-filters>label:first-child{flex:2;min-width:220px}
+.commercial-admin .admin-main>.workspace-section{max-width:1100px}
+.commercial-admin .workspace-section .demo-form{margin-top:18px}
+.commercial-admin .admin-main>.workspace-section>h2{font-size:1.125rem;letter-spacing:-.02em;margin-bottom:18px}
+@media(max-width:600px){.commercial-admin .admin-filters>label{width:100%;min-width:0!important}.commercial-admin .request-tree .site-button{font-size:.75rem;min-height:44px;padding:9px}.workspace-password-dialog textarea{font-size:16px}.commercial-admin-access-main .demo-form-card{padding:24px 20px}}
 .community-portal .chat-panel{padding:24px;background:#f7f9fc}
 .commercial-account-tools{display:flex;align-items:center;gap:12px;position:relative;min-width:0}
 .message-notifications{position:static;flex-shrink:0}
@@ -14,12 +32,28 @@
 .notification-items{max-height:min(450px,65dvh);overflow-y:auto;overscroll-behavior:contain}
 .notification-panel .notification-item{display:block;position:relative;padding:15px 46px 15px 18px;border-bottom:1px solid #edf1f6;color:#25374b;text-decoration:none;min-height:80px}
 .notification-item:last-child{border-bottom:0}
+.notification-approved strong{color:#007554}
+.notification-rejected strong{color:#a33649}
 .notification-item:hover,.notification-item:focus-visible{background:#f0faf5}
 .notification-item strong{display:block;font-size:.8125rem;overflow-wrap:anywhere}
 .notification-item>span:not(.notification-item-count){display:block;font-size:.6875rem;color:#60728b;margin-top:3px}
 .notification-item p{font-size:.8125rem;line-height:1.6;color:#526580;margin:7px 0 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;white-space:pre-wrap}
 .notification-item-count{position:absolute;right:15px;top:18px;min-width:21px;text-align:center;padding:2px 5px;border-radius:12px;background:#e3f7ed;color:#007554;font-size:.6875rem;font-weight:700}
 .notification-empty{padding:28px 22px;margin:0;color:#60728b;font-size:.875rem;line-height:1.8;text-align:center}
+.mail-delivery-item{padding:15px 18px;border-bottom:1px solid #edf1f6;overflow-wrap:anywhere}
+.mail-delivery-item>strong{display:block;font-size:.8125rem;line-height:1.5;color:#25374b}
+.mail-delivery-item>span:not(.mail-delivery-status){display:block;font-size:.75rem;color:#60728b;margin:5px 0 9px}
+.mail-delivery-status{display:inline-flex;padding:3px 8px;border-radius:7px;font-size:.6875rem;background:#fff4db;color:#8e640c}
+.mail-delivery-status.status-sent{background:#e3f7ed;color:#007554}
+.mail-delivery-status.status-failed{background:#fff0f1;color:#a33649}
+.mail-delivery-item time{font-size:.6875rem;color:#60728b;float:right;line-height:24px}
+.mail-delivery-item p{font-size:.75rem;color:#a33649;margin:9px 0 0;line-height:1.6}
+.mail-notification-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-top:1px solid #e3eaf4;background:#fafcfd}
+.mail-notification-footer p{flex-basis:100%;font-size:.75rem;line-height:1.6;color:#60728b;margin:0}
+.mail-notification-footer p:empty{display:none}
+.mail-notification-footer a{font-size:.75rem;color:#007554}
+.commercial-site .mail-notification-footer button{font-size:.75rem;min-height:44px;padding:9px 12px}
+.mail-notification-footer button:disabled{opacity:.55;cursor:default}
 .chat-feed-wrap{display:flex;flex-direction:column;flex:1;min-height:100px;position:relative}
 .chat-day{display:flex;align-items:center;gap:12px;align-self:stretch;flex-shrink:0;color:#60728b;font-size:.6875rem;font-weight:600;margin:3px 0 7px;text-align:center}
 .chat-day:before,.chat-day:after{content:'';height:1px;background:#dfe7eb;flex:1}

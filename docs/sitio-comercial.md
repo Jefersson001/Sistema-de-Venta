@@ -13,7 +13,7 @@
 
 El visitante crea una cuenta de interesado, inicia sesión y solicita la demostración desde su portal. Puede consultar únicamente sus propias solicitudes y su historial de respuestas. La cuenta no crea usuarios operativos, empresas, contactos comerciales ni suscripciones dentro del ERP. La cantidad de empresas indicada en la solicitud sirve para preparar la propuesta; no aprovisiona empresas.
 
-El portal abre un panel de seguimiento con indicadores de solicitudes, filtro inmediato por estado, estado actual e historial. Los indicadores resumen todas las solicitudes del propietario, incluso cuando el listado está filtrado o paginado. «Solicitar demo» abre una vista de formulario independiente (`/portal-demo.php?section=solicitar`), con Enviar solicitud y Cancelar; el panel principal no incluye el formulario al pie. Los enlaces antiguos `?nueva=1` también abren esta vista. Los errores de validación se muestran en la vista de creación conservando los datos ingresados. Si el cliente tiene una solicitud sin rechazar, la vista muestra un aviso y no permite crear otra.
+El portal abre directamente Mis solicitudes, con filtro inmediato por estado, ficha e historial; no repite tarjetas de indicadores. «Solicitar demo» abre una vista de formulario independiente (`/portal-demo.php?section=solicitar`), con Enviar solicitud y Cancelar; el panel principal no incluye el formulario al pie. Los enlaces antiguos `?nueva=1` también abren esta vista. Los errores de validación se muestran en la vista de creación conservando los datos ingresados. Si el cliente tiene una solicitud sin rechazar, la vista muestra un aviso y no permite crear otra.
 
 El espacio del cliente utiliza navegación lateral en escritorio y navegación inferior en teléfonos. Mi espacio ofrece Mis solicitudes y, cuando corresponde, Solicitar demo; Conversación es una pestaña dentro de cada solicitud. «Conocer el sistema» está dentro de Mi espacio. El nombre aparece arriba a la derecha y abre un menú con Mi cuenta y Cerrar sesión. Mi cuenta es una vista independiente (`/portal-demo.php?section=cuenta`), donde se muestran los datos de contacto y el cambio de contraseña; no aparece en el menú lateral ni en el panel de seguimiento. Cada solicitud distingue sus datos del historial de respuestas, e incluye una explicación del estado actual. La conversación se actualiza cada seis segundos mientras está visible; no hay mensajes entre clientes. Su diseño está aislado en `css/commercial-workspace.css`.
 
@@ -29,7 +29,7 @@ Cada cuenta puede solicitar una demo inicialmente. Solo puede volver a solicitar
 
 Las solicitudes anónimas anteriores se conservan en la bandeja administrativa y no se asignan automáticamente a una cuenta que registre el mismo correo. Así se evita revelar solicitudes antiguas a alguien que solo conozca una dirección de correo.
 
-No se envían notificaciones por correo ni WhatsApp automáticamente. Mientras no se definan los datos comerciales públicos, el portal es el medio de contacto. No utiliza el correo ni el teléfono de las empresas clientes. El registro no verifica la propiedad del correo ni incluye recuperación de contraseña por correo; estos procesos requieren definir el correo saliente de la plataforma. El interesado sí puede cambiar su contraseña desde una sesión abierta, indicando la actual.
+No se envían notificaciones por correo ni WhatsApp automáticamente. Mientras no se definan los datos comerciales públicos, el portal es el medio de contacto. No utiliza el correo ni el teléfono de las empresas clientes. El registro no verifica la propiedad del correo. La recuperación de contraseña por correo requiere habilitar la configuración SMTP propia del portal. El interesado sí puede cambiar su contraseña desde una sesión abierta, indicando la actual.
 
 Las contraseñas se almacenan mediante `password_hash`. La identidad de sesión del portal está separada de la identidad operativa. Se aplican CSRF, caducidad de sesión, renovación del identificador al entrar/salir, límite de intentos de acceso/registro y control de propietario en consultas. Cambiar la contraseña invalida las otras sesiones del portal.
 
@@ -94,6 +94,47 @@ El borrador se guarda en el almacenamiento de este navegador, separado por insta
 
 ### Campana de mensajes
 
-El menú de cuenta incluye una campana en ambos portales. Consulta cada diez segundos los mensajes humanos sin leer de la cuenta actual y muestra hasta doce solicitudes con su último mensaje y un contador total. Cada aviso abre directamente la pestaña Conversación. Consultar o desplegar avisos no marca mensajes como leídos; la lectura sigue realizándose dentro del chat. La campana se actualiza también al leer mensajes y respeta el aislamiento entre clientes y administradores comerciales. No genera notificaciones del sistema operativo.
+El menú de cuenta incluye una campana en ambos portales. Consulta cada diez segundos los mensajes sin leer y, para el cliente, los avisos automáticos de aprobación o rechazo de sus solicitudes y muestra hasta doce solicitudes con su último mensaje y un contador total. Cada aviso abre directamente la pestaña Conversación. Consultar o desplegar avisos no marca mensajes como leídos; la lectura sigue realizándose dentro del chat. La campana se actualiza también al leer mensajes y respeta el aislamiento entre clientes y administradores comerciales. No genera notificaciones del sistema operativo.
 
 En computadora el chat utiliza aproximadamente el 54 % del ancho del panel y una altura mayor. En tableta y teléfono ocupa el ancho disponible y conserva una distribución vertical para lectura y escritura.
+
+## Gestión comercial y autoservicio
+
+La migración `20261128170028_mejoras_gestion_portal_comercial.php` añade actividad, motivo de rechazo, versión de perfil y tablas globales para SMTP, recuperación y cola de correo. Preserva datos existentes y admite reintentos; no registra estas tablas como empresas del ERP.
+
+El cliente edita nombre, empresa y teléfono desde Mi cuenta → Editar mis datos. El correo de acceso se conserva. Las solicitudes enviadas retienen su información original; el perfil tiene control de versión para evitar sobrescribir cambios concurrentes. Rechazar demo abre un diálogo con motivo obligatorio; el motivo queda en la solicitud y en la conversación del cliente. La bandeja muestra actividad y permite ordenar por antigüedad o filtrar pendientes de tres días. Los formularios administrativos y de perfil avisan antes de salir con cambios sin guardar.
+
+Desde el menú de cuenta administrativo se accede a Correo del portal y Administradores (`administracion-portal.php`). Se pueden crear, activar o desactivar administradores comerciales. Todas estas cuentas tienen los mismos permisos comerciales; no tienen acceso implícito al ERP. Desactivar incrementa la versión de autenticación y revoca sus sesiones; no se permite desactivar la cuenta propia ni dejar la plataforma sin administradores activos.
+
+### Configurar los avisos y la recuperación
+
+1. Entrar como administrador comercial y abrir Mi cuenta → Correo del portal.
+2. Completar remitente, URL pública con su subruta si corresponde, servidor, puerto, seguridad, usuario SMTP y contraseña de aplicación. Marcar Habilitar envíos y guardar. HTTPS es obligatorio salvo pruebas en localhost.
+3. La clave `NEXO_MAIL_ENCRYPTION_KEY` debe conservarse estable en producción. Se reutiliza únicamente la infraestructura de cifrado, con un contexto criptográfico propio; los parámetros y las credenciales comerciales no pertenecen a ninguna empresa operativa.
+4. Probar con una solicitud real y confirmar recepción del correo antes de ofrecer recuperación a usuarios. Las pruebas automatizadas utilizan un transporte simulado y no prueban credenciales SMTP reales.
+
+Las solicitudes nuevas generan aviso al cliente y a los administradores activos; las decisiones generan aviso al cliente. No se envían contraseñas ni se aprovisionan usuarios del ERP. Los envíos se guardan en una cola cifrada, se intentan después de guardar y se reintentan ante fallos (cinco intentos, intervalo de diez minutos). Consultar la sección Entrega de avisos para ver pendientes o reintentarlos tras corregir SMTP. No se generan avisos retroactivos por eventos producidos mientras el correo estaba deshabilitado.
+
+Dokploy inicia `scripts/commercial-mail-worker.sh` después de validar las migraciones y Nginx; revisa la cola cada minuto, sin depender de visitas al portal. En XAMPP se puede ejecutar `php php/process-commercial-mail.php` manualmente o programarlo con el Programador de tareas. No se ha desplegado esta versión al VPS desde esta sesión.
+
+`recuperar-acceso.php?side=client` y `?side=admin` permiten solicitar un enlace sin revelar si existe la cuenta. Los enlaces duran treinta minutos, son de un solo uso, se almacenan mediante hash y están ligados al tipo de cuenta y a su versión de autenticación. Al usarlos se revocan sesiones anteriores. El enlace se retira de la URL después de abrirlo; el contenido de la cola que lo incluye se guarda cifrado.
+
+Validación: `php test/commercial-site.php --browser`, `php test/migrations.php` y `node test/deploy-startup.js`. Se prueba migración desde el esquema anterior, repetición, aislamiento de perfiles y cuentas, recuperación, caducidad y reuso de enlaces, entrega simulada/reintentos y vistas de teléfono y computadora.
+
+La campana del cliente incluye las decisiones de aprobación y rechazo aunque no exista un mensaje humano nuevo. Se identifican con un título propio y se marcan como leídas al visualizar la conversación, igual que los mensajes. No se notifican esas decisiones al administrador que las realiza. Se conservan los cursores existentes: los avisos ya leídos no reaparecen.
+
+## Listados y formularios de correo y administradores
+
+Correo del portal y Administradores son pantallas independientes accesibles desde el menú de cuenta, sin pestañas compartidas. Cada acceso abre un listado; Nuevo abre un formulario vacío y pulsar una fila abre el registro para editarlo. Las rutas son `administracion-portal.php?section=correo` y `?section=usuarios`, con `&new=1` o `&id=ID` para los formularios.
+
+La migración `20261128180702_configuraciones_correo_portal_multiples.php` conserva el correo previo como Correo principal, junto con su credencial cifrada, y crea el catálogo global `commercial_mail_profiles`. Se pueden guardar varias configuraciones. Solo la marcada Activo se utiliza para recuperación y avisos. Al activar otra se desactiva la anterior dentro de la misma transacción. Un índice único sobre una columna generada impide que existan dos configuraciones activas, incluso con escrituras concurrentes. Se permite dejar todas inactivas, en cuyo caso no se envían correos.
+
+El guardado se serializa con la fila de configuración global y controla versiones para evitar sobrescribir formularios antiguos. Los cambios de activación invalidan las versiones de las configuraciones desactivadas. El registro anterior se mantiene como espejo de la configuración activa durante la sustitución de contenedores; no se eliminan columnas ni tablas aplicadas.
+
+La ficha del administrador permite modificar nombre y correo; conserva el estado de la cuenta y no muestra un check Activo; las contraseñas se crean en Nuevo y se cambian mediante Mi cuenta o recuperación. Guardar revoca sesiones de ese administrador; al editar la cuenta propia se renueva su sesión para poder continuar. Se impide desactivar la propia cuenta.
+
+Verificación adicional: `test/commercial-mail-profiles-checks.php`, ejecutado dentro de la base aislada de `test/commercial-site.php`, valida activación exclusiva, restricciones de base, guardados concurrentes, conservación de credenciales, versiones y navegación list/form.
+
+### Entrega de correos desde la cabecera
+
+El cuadro Entrega de avisos se sustituye por un icono de sobre junto a la campana del administrador. Muestra el total pendiente y hasta doce envíos recientes, con destinatario, asunto, fecha y estado (Pendiente, Enviado o Requiere revisión). No expone cuerpos ni enlaces de recuperación. Se actualiza cada treinta segundos y al abrirse. El administrador puede reintentar desde el mismo panel, con CSRF y límite de frecuencia, sin salir de la vista actual. Los clientes y usuarios del ERP no tienen acceso a esta bandeja.

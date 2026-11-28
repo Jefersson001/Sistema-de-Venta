@@ -1,5 +1,26 @@
 (() => {
     'use strict';
+    const profile=document.querySelector('[data-profile-dialog]'),profileTrigger=document.querySelector('[data-profile-open]');
+    if(profile&&profileTrigger){
+        const open=()=>{profile.showModal();document.body.style.overflow='hidden';};
+        profileTrigger.addEventListener('click',open);
+        profile.querySelectorAll('[data-profile-close]').forEach(button=>button.addEventListener('click',()=>profile.close()));
+        profile.addEventListener('close',()=>{profile.querySelector('form').reset();document.body.style.overflow='';profileTrigger.focus({preventScroll:true});});
+        if(profile.dataset.reopen==='true')open();
+    }
+    const reject=document.querySelector('[data-reject-dialog]'),rejectTrigger=document.querySelector('[data-reject-open]');
+    if(reject&&rejectTrigger){
+        const reason=reject.querySelector('[data-rejection-reason]');
+        const open=()=>{reason.disabled=false;reason.required=true;reject.showModal();document.body.style.overflow='hidden';};
+        rejectTrigger.addEventListener('click',open);reject.querySelectorAll('[data-reject-close]').forEach(button=>button.addEventListener('click',()=>reject.close()));
+        reject.addEventListener('close',()=>{reason.disabled=true;reason.required=false;reason.value='';document.body.style.overflow='';rejectTrigger.focus({preventScroll:true});});
+        if(reject.dataset.reopen==='true')open();
+    }
+    const guarded=[...document.querySelectorAll('[data-unsaved-form]')];let submitting=false;
+    const snapshot=form=>JSON.stringify([...form.querySelectorAll('input:not([type=hidden]),textarea,select')].filter(field=>field.name).map(field=>[field.name,field.type==='checkbox'?field.checked:field.value]));
+    const originals=new Map(guarded.map(form=>[form,snapshot(form)]));
+    guarded.forEach(form=>form.addEventListener('submit',()=>{submitting=true;}));
+    window.addEventListener('beforeunload',event=>{if(!submitting&&guarded.some(form=>snapshot(form)!==originals.get(form))){event.preventDefault();event.returnValue='';}});
     const userMenu=document.querySelector('.workspace-user-menu');
     const passwordDialog=document.querySelector('[data-password-dialog]'),passwordTrigger=document.querySelector('[data-password-open]');
     if(passwordDialog&&passwordTrigger){

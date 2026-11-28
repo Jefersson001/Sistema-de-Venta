@@ -8,5 +8,5 @@
 <label>Correo electrónico *<input type="email" name="email" maxlength="254" autocomplete="username" required value="<?= $e($input['email']??'') ?>"></label>
 <label>Contraseña *<input type="password" name="password" maxlength="72" <?= $setup?'minlength="8"':'' ?> autocomplete="<?= $setup?'new-password':'current-password' ?>" required></label>
 <?php if($setup): ?><label>Confirmar contraseña *<input type="password" name="password_confirmation" minlength="8" maxlength="72" autocomplete="new-password" required></label><p class="form-footnote">Utiliza al menos 8 caracteres.</p><?php endif; ?>
-<button type="submit" class="site-button"><?= $setup?'Crear cuenta administrativa':'Iniciar sesión' ?></button></form><p class="admin-access-separation"><?= kontaIcon('lock') ?>Este acceso es independiente de las cuentas del sistema de ventas y del portal del cliente.</p></section></main></body></html>
+<?php if(!$setup): ?><a class="site-text-link" href="<?= $base ?>/recuperar-acceso.php?side=admin">¿Olvidaste tu contraseña?</a><?php endif; ?><button type="submit" class="site-button"><?= $setup?'Crear cuenta administrativa':'Iniciar sesión' ?></button></form><p class="admin-access-separation"><?= kontaIcon('lock') ?>Este acceso es independiente de las cuentas del sistema de ventas y del portal del cliente.</p></section></main></body></html>
 <?php endif; ?>
