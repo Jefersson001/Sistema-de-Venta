@@ -51,7 +51,7 @@ function transferSchema(PDO $db,string $table): array
 function transferFields(PDO $db,array $model): array
 {
     $schema=transferSchema($db,$model['table']);$fields=[];
-    $private=array_merge(['password_hash','auth_version','creation_key','logo_data','logo_mime','parent_scope','warehouse_scope'],$model['private']??[]);
+    $private=array_merge(['organization_id','platform_owner','password_hash','auth_version','creation_key','logo_data','logo_mime','parent_scope','warehouse_scope'],$model['private']??[]);
     foreach($schema as $name=>$field)if(!in_array($name,$private,true)&&!str_contains($field['sql_type'],'blob'))$fields[$name]=$field+['write'=>in_array($name,$model['write'],true),'export'=>true];
     foreach($model['synthetic']??[] as $name=>$field)$fields[$name]=array_replace(['label'=>transferFieldLabel($name),'type'=>'text','required'=>false,'default'=>null,'write'=>true,'export'=>false],$field);
     if(!empty($model['line_write']))$fields['document_key']=['label'=>transferFieldLabel('document_key'),'type'=>'text','required'=>false,'write'=>true,'export'=>true,'default'=>null];

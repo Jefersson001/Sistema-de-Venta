@@ -31,7 +31,7 @@ accessCheck((bool)preg_match('/^nexo_access_test_[a-f0-9]{16}$/D',$testDatabase)
 $db->exec('CREATE DATABASE `'.$testDatabase.'` CHARACTER SET utf8mb4');
 try {
     $db->exec('USE `'.$testDatabase.'`');installAccessGroups($db);installAccessGroups($db);
-    accessCheck((int)$db->query('SELECT COUNT(*) FROM access_groups')->fetchColumn()===6,'No se instalan seis grupos iniciales sin duplicarlos.');
+    accessCheck((int)$db->query('SELECT COUNT(*) FROM access_groups')->fetchColumn()===count(accessInitialGroups()),'No se instalan los grupos iniciales sin duplicarlos.');
     accessCheck((int)$db->query('SELECT COUNT(*) FROM access_permissions')->fetchColumn()===count(accessPermissionCatalog()),'El catálogo no coincide con los permisos instalados.');
     foreach(accessInitialGroups() as $key=>$initial)validateAccessGroup(accessInput($initial['permissions'],$initial['name']));
     $ids=$db->query('SELECT system_key,id FROM access_groups')->fetchAll(PDO::FETCH_KEY_PAIR);

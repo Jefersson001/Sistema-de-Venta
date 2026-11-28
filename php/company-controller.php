@@ -18,6 +18,7 @@ function renderCompanies(): void
         'rows'=>companyAvailable($db,$user),'administrator'=>(bool)$user['administrator'],
         'flash'=>$_SESSION['settings_flash']??null,'impact'=>[]];
     unset($_SESSION['settings_flash']);
+    $page['organizations']=!empty($user['platform_owner'])?$db->query('SELECT id,name FROM platform_organizations ORDER BY name,id')->fetchAll():[];
     if(!in_array($_SERVER['REQUEST_METHOD'],['GET','POST'],true)){header('Allow: GET, POST');authStop(405,'Método no admitido.');}
     if($new&&!$user['administrator'])authStop(403,'Solo un Administrador puede crear empresas.');
     if($id&&!in_array($id,array_map('intval',array_column($page['rows'],'id')),true))authStop(404,'La empresa no está disponible.');

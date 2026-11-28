@@ -66,9 +66,15 @@ function saveAccessGroup(PDO $db,array $input,?int $id,?int $version,?string $cr
             if(!$existing||(int)$existing['version']!==$version)throw new InvalidArgumentException('El grupo cambió en otra ventana. Recarga antes de guardar.',409);
         }
         $data=validateAccessGroup($input,$existing);
+        $org=null;
+        if(function_exists('platformInstalled')&&platformInstalled($db)&&isset($GLOBALS['company_context'])) {
+            $actor=(int)$GLOBALS['company_context']['actor'];$u=platformUser($db,$actor);
+            if($existing)platformAssertTarget($db,$actor,'access_groups',$id);
+            $org=$existing?(int)$existing['organization_id']:(int)$u['organization_id'];
+        }
         if($id) $db->prepare('UPDATE access_groups SET name=?,description=?,active=?,version=version+1 WHERE id=?')->execute([$data['name'],$data['description'],$data['active'],$id]);
         else {
-            $db->prepare('INSERT INTO access_groups(name,description,active,creation_key) VALUES(?,?,?,?)')->execute([$data['name'],$data['description'],$data['active'],$creationKey]);
+            $db->prepare('INSERT INTO access_groups(name,description,active,creation_key'.($org!==null?',organization_id':'').') VALUES(?,?,?,?'.($org!==null?',?':'').')')->execute($org!==null?[$data['name'],$data['description'],$data['active'],$creationKey,$org]:[$data['name'],$data['description'],$data['active'],$creationKey]);
             $id=(int)$db->lastInsertId();
         }
         $db->prepare('DELETE FROM access_group_permissions WHERE group_id=?')->execute([$id]);

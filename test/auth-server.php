@@ -22,7 +22,7 @@ function startAuthTestServer(): array
             if(!preg_match('/^[a-zA-Z0-9_]+$/D',$table))throw new RuntimeException('Tabla inválida.');
             $sql=$db->query('SHOW CREATE TABLE `'.$source.'`.`'.$table.'`')->fetch(PDO::FETCH_NUM)[1];$db->exec($sql);
             // No copiar credenciales, sesiones de activación ni límites de cuentas reales.
-            if(!str_starts_with($table,'auth_')&&!str_starts_with($table,'commercial_')&&$table!=='company_user_access') {
+            if(!str_starts_with($table,'auth_')&&!str_starts_with($table,'commercial_')&&!str_starts_with($table,'platform_')&&$table!=='company_user_access') {
                 $fields=[];$values=[];$companyOwned=false;
                 foreach($db->query('SHOW COLUMNS FROM `'.$table.'`')->fetchAll() as $column) {
                     if(str_contains($column['Extra'],'GENERATED'))continue;
@@ -44,6 +44,7 @@ function startAuthTestServer(): array
         if($seedCompany){require_once dirname(__DIR__).'/php/company-repository.php';companySeedDefaults($db,1);}
         installContactAttachments($db);
         installPaymentProofs($db);
+        $licenseMigration=require dirname(__DIR__).'/php/migrations/versioned/20261128193257_organizaciones_licencias_plataforma.php';$licenseMigration($db);
         $socket=stream_socket_server('tcp://127.0.0.1:0',$errno,$error);if(!$socket)throw new RuntimeException('No se pudo reservar un puerto de prueba.');
         $port=(int)substr(strrchr(stream_socket_get_name($socket,false),':'),1);fclose($socket);
         $server['url']='http://127.0.0.1:'.$port.'/project';$server['log']=tempnam(__DIR__,'.auth-server-log-');

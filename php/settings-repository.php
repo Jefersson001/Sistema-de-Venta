@@ -65,6 +65,8 @@ function saveBusinessCompany(PDO $db, array $input, int $version, ?array $logo =
         $data += ['logo_data'=>$logo['data'],'logo_mime'=>$logo['mime']];
     } elseif ($removeLogo) $data += ['logo_data'=>null,'logo_mime'=>null];
     $companyId ??= function_exists('companyActiveId') ? companyActiveId() : 1;
+    if(function_exists('platformInstalled')&&platformInstalled($db)&&isset($GLOBALS['company_context']))
+        platformAssertTarget($db,(int)$GLOBALS['company_context']['actor'],'business_company',$companyId);
     $query = $db->prepare('UPDATE business_company SET '.implode(',',array_map(static fn($key)=>$key.'=:'.$key,array_keys($data))).',version=version+1 WHERE id=:company AND version=:version');
     $query->execute($data+['version'=>$version,'company'=>$companyId]);
     if ($query->rowCount()!==1) throw new InvalidArgumentException('La ficha de Empresa cambió en otra ventana. Recarga para revisar los datos antes de guardar.',409);

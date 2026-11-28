@@ -48,6 +48,7 @@ function authEstablishSession(PDO $db,int $id,?int $expectedVersion=null): array
 {
     $user=loadAuthUser($db,$id);
     if(!$user||!$user['active']||($expectedVersion!==null&&(int)$user['auth_version']!==$expectedVersion))throw new InvalidArgumentException('La cuenta cambió. Vuelve a iniciar sesión.',403);
+    platformAssertLogin($db,$user);
     authStartSession();$_SESSION=[];session_regenerate_id(true);
     $_SESSION['auth_user_id']=$id;$_SESSION['auth_version']=(int)$user['auth_version'];
     $_SESSION['auth_started']=time();$_SESSION['auth_seen']=time();$_SESSION['auth_csrf']=bin2hex(random_bytes(32));
@@ -103,5 +104,12 @@ function authRequireLogin(bool $json=false,bool $allowPasswordChange=false): arr
         header('Location: '.$url,true,303);exit;
     }
     require_once __DIR__.'/company.php';
-    return companyInitialize($user,$json);
+    try {platformAssertLogin(createDatabaseConnection(true),$user);}
+    catch(InvalidArgumentException $e){authForgetSession();authStop(403,$e->getMessage(),$json,authBasePath().'/login.php');}
+    $user=companyInitialize($user,$json);
+    if(empty($user['platform_owner'])&&platformInstalled($db=createDatabaseConnection(true))) {
+        $license=platformLicense($db,(int)$user['organization_id']);$GLOBALS['platform_license']=$license;
+        if(preg_match('~/modules/([^/]+)/~',$_SERVER['SCRIPT_NAME']??'',$m)&&!platformModuleAllowed($license,$m[1]))authStop(403,'Este módulo no está incluido en la licencia de tu organización.',$json);
+    }
+    return $user;
 }

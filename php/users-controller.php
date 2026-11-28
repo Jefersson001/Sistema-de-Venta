@@ -17,6 +17,7 @@ function renderAuthUsers(): void
             http_response_code(404);throw new InvalidArgumentException('El usuario solicitado no existe.');
         }
         $db=createDatabaseConnection();$page['view']=$id||isset($_GET['new'])?'form':'list';
+        $page['organizations']=!empty($actor['platform_owner'])?$db->query('SELECT id,name FROM platform_organizations ORDER BY name,id')->fetchAll():[];
         if($id){$page['record']=loadAuthUser($db,$id);if(!$page['record']){http_response_code(404);throw new InvalidArgumentException('El usuario solicitado no existe.');}}
         if($page['view']==='form') {
             $page['companyRows']=companyAvailable($db,$actor);

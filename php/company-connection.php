@@ -63,6 +63,7 @@ final class CompanyConnection extends PDO
             $writeTarget=strtolower(trim($tokens[$meaningful[$targetPos]],'`'));
             if(!in_array($writeTarget,$known,true))throw new LogicException('Tabla de escritura no registrada: '.$writeTarget);
             if(in_array($writeTarget,['business_company','company_schema_tables','company_schema_state'],true))throw new LogicException('Usa la administración de empresas para esta operación.');
+            if(str_starts_with($writeTarget,'platform_'))throw new LogicException('Usa la administración de licencias para esta operación.');
         }
         $locking=in_array('UPDATE',$words,true)&&$command==='SELECT'&&in_array('FOR',$words,true);
         $list=implode(',',array_map('intval',$this->companies));
@@ -83,7 +84,24 @@ final class CompanyConnection extends PDO
                 }
             }
             if(!in_array($name,$known,true))throw new LogicException('Tabla de lectura no registrada: '.$name);
-            if(!in_array($name,$tables,true))continue;
+            if(!in_array($name,$tables,true)) {
+                $context=$GLOBALS['company_context']??[];
+                if(!empty($context['licensed'])&&empty($context['platform_owner'])) {
+                    $org=(int)$context['organization_id'];
+                    $predicate=match($name){
+                        'auth_users'=>"organization_id=$org AND platform_owner=0",
+                        'access_groups'=>"organization_id IN (0,$org)",
+                        'business_company','platform_organizations'=>($name==='platform_organizations'?'id':'organization_id')."=$org",
+                        'platform_licenses','platform_license_history'=>"organization_id=$org",
+                        'company_user_access'=>"company_id IN (SELECT id FROM business_company WHERE organization_id=$org)",
+                        'auth_user_groups'=>"user_id IN (SELECT id FROM auth_users WHERE organization_id=$org AND platform_owner=0)",
+                        'access_group_permissions'=>"group_id IN (SELECT id FROM access_groups WHERE organization_id IN (0,$org))",
+                        default=>null};
+                    if($predicate!==null){$next=$words[$n+1]??'';$hasAlias=$next==='AS'||($next!==''&&!in_array($next,$reserved,true)&&preg_match('/^[A-Z_][A-Z0-9_]*$/D',$next));
+                        $tokens[$meaningful[$n]]='(SELECT * FROM `'.$name.'` WHERE '.$predicate.($locking?' FOR UPDATE':'').')'.($hasAlias?'':' AS `'.$name.'`');}
+                }
+                continue;
+            }
             $next=$words[$n+1]??'';
             $hasAlias=$next==='AS'||($next!==''&&!in_array($next,$reserved,true)&&preg_match('/^[A-Z_][A-Z0-9_]*$/D',$next));
             // Singleton settings describe the active company's currency configuration.

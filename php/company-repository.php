@@ -48,9 +48,11 @@ function createBusinessCompany(PDO $db,array $input,int $actor): int
     $data=validateBusinessCompany($input);$db->beginTransaction();
     try {
         authLockState($db);companyRequireAdministrator($db,$actor);
+        if(platformInstalled($db)){$org=platformCreationOrganization($db,$actor,$input);platformAssertQuota($db,$org,'companies');$data['organization_id']=$org;}
         $db->exec('SET @nexo_actor_id='.$actor);
         $db->prepare('INSERT INTO business_company('.implode(',',array_keys($data)).') VALUES('.implode(',',array_fill(0,count($data),'?')).')')->execute(array_values($data));
         $id=(int)$db->lastInsertId();companySeedDefaults($db,$id);
+        if(isset($org))$db->prepare('UPDATE platform_organizations SET companies_created=companies_created+1 WHERE id=?')->execute([$org]);
         $db->prepare('INSERT INTO company_user_access(user_id,company_id) VALUES(?,?)')->execute([$actor,$id]);
         $db->commit();return $id;
     } catch(Throwable $e) {if($db->inTransaction())$db->rollBack();throw $e;}
@@ -62,10 +64,12 @@ function saveCompanyUsers(PDO $db,int $id,array $users,int $version,int $actor,a
     $db->beginTransaction();
     try {
         authLockState($db);companyRequireAdministrator($db,$actor);
+        if(platformInstalled($db))platformAssertTarget($db,$actor,'business_company',$id);
         $q=$db->prepare('SELECT version FROM business_company WHERE id=? FOR UPDATE');$q->execute([$id]);
         if((int)$q->fetchColumn()!==$version)throw new InvalidArgumentException('La empresa cambió. Recarga antes de guardar sus accesos.',409);
         $ids=[];
         foreach($users as $value){$user=accessId($value);if(!$user)throw new InvalidArgumentException('Usuario inválido.');$ids[]=$user;}
+        if(platformInstalled($db))foreach($ids as $user)platformAssertCompanyUser($db,$id,$user);
         $q=$db->prepare('SELECT user_id,contact_id FROM company_user_access WHERE company_id=?');$q->execute([$id]);$oldContacts=$q->fetchAll(PDO::FETCH_KEY_PAIR);$nextContacts=[];
         $db->prepare('DELETE FROM company_user_access WHERE company_id=?')->execute([$id]);
         $q=$db->prepare('INSERT INTO company_user_access(user_id,company_id,contact_id) VALUES(?,?,?)');
@@ -84,6 +88,7 @@ function deleteBusinessCompany(PDO $db,int $id,int $version,string $confirmation
     $db->beginTransaction();
     try {
         authLockState($db);companyRequireAdministrator($db,$actor);
+        if(platformInstalled($db))platformAssertTarget($db,$actor,'business_company',$id);
         $q=$db->prepare('SELECT name,version FROM business_company WHERE id=? FOR UPDATE');$q->execute([$id]);$company=$q->fetch();
         if(!$company||(int)$company['version']!==$version)throw new InvalidArgumentException('La empresa cambió. Revisa de nuevo la eliminación.',409);
         if((int)$db->query('SELECT COUNT(*) FROM business_company')->fetchColumn()<2)throw new InvalidArgumentException('Conserva al menos una empresa en el sistema.');

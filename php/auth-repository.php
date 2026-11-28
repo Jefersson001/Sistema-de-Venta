@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/access-repository.php';
+require_once __DIR__.'/platform-licensing.php';
 
 function authPassword(mixed $password): string
 {
@@ -19,8 +20,9 @@ function authUserIsAdministrator(PDO $db,int $id): bool
 
 function loadAuthUser(PDO $db,int $id): ?array
 {
-    $query=$db->prepare('SELECT id,name,login,email,contact_id,active,must_change_password,auth_version,version,last_login_at FROM auth_users WHERE id=?');
+    $query=$db->prepare('SELECT * FROM auth_users WHERE id=?');
     $query->execute([$id]);$user=$query->fetch();if(!$user)return null;
+    unset($user['password_hash'],$user['creation_key']);
     $query=$db->prepare('SELECT g.id,g.name,g.active,g.system_key FROM access_groups g JOIN auth_user_groups ug ON ug.group_id=g.id WHERE ug.user_id=? ORDER BY g.name,g.id');
     $query->execute([$id]);$user['groups']=$query->fetchAll();$user['group_ids']=array_map(static fn($g)=>(int)$g['id'],$user['groups']);
     $user['administrator']=authUserIsAdministrator($db,$id);
@@ -73,6 +75,7 @@ function authEnsureAdministratorRemains(PDO $db): void
 
 function authCheckUserDeletion(PDO $db,int $id,int $actor): void
 {
+    if(platformInstalled($db)) { $target=platformAssertTarget($db,$actor,'auth_users',$id);if(!empty($target['platform_owner']))throw new InvalidArgumentException('La cuenta dueña de la plataforma no se puede eliminar.'); }
     authRequireAdminActor($db,$actor);
     if(!authUserIsAdministrator($db,$actor))throw new InvalidArgumentException('Solo un Administrador puede eliminar usuarios.',403);
     if($id===$actor)throw new InvalidArgumentException('No puedes eliminar tu propia cuenta. Inicia sesión con otro Administrador.');
@@ -121,8 +124,24 @@ function saveAuthUser(PDO $db,array $input,?int $id,?int $version,int $actor,?st
             if($old=$query->fetchColumn()){$db->commit();return (int)$old;}
         }
         $existing=$id?loadAuthUser($db,$id):null;
+        $licensed=platformInstalled($db);
+        if($licensed&&$id)platformAssertTarget($db,$actor,'auth_users',$id);
         if($id&&(!$existing||(int)$existing['version']!==$version))throw new InvalidArgumentException('El usuario cambió en otra ventana. Recarga antes de guardar.',409);
         $data=validateAuthUser($db,$input,$existing);
+        if($licensed) {
+            $org=platformCreationOrganization($db,$actor,$input,$existing?(int)$existing['organization_id']:null);
+            if($data['contact_id']){
+                $q=$db->prepare('SELECT 1 FROM contacts c JOIN business_company b ON b.id=c.company_id WHERE c.id=? AND b.organization_id=?');$q->execute([$data['contact_id'],$org]);
+                if(!$q->fetchColumn())throw new InvalidArgumentException('El contacto debe pertenecer a una empresa de la organización del usuario.',403);
+            }
+            if(!empty($existing['platform_owner'])&&!$data['active'])throw new InvalidArgumentException('El dueño de la plataforma debe permanecer activo.');
+            if(!empty($existing['platform_owner'])){
+                $q=$db->query("SELECT id FROM access_groups WHERE system_key='administrator'");
+                if(!in_array((int)$q->fetchColumn(),$data['groups'],true))throw new InvalidArgumentException('La cuenta dueña de la plataforma conserva el grupo Administrador.');
+            }
+            if($data['active']&&empty($existing['active'])&&empty($existing['platform_owner']))platformAssertQuota($db,$org,'users');
+            foreach($data['groups'] as $group){$q=$db->prepare('SELECT organization_id FROM access_groups WHERE id=?');$q->execute([$group]);$groupOrg=(int)$q->fetchColumn();if($groupOrg!==0&&$groupOrg!==$org)throw new InvalidArgumentException('El grupo no pertenece a la organización del usuario.',403);}
+        }
         if($id) {
             $oldGroups=$existing['group_ids'];sort($oldGroups,SORT_NUMERIC);
             $invalidate=$data['login']!==$existing['login']||$data['active']!==(int)$existing['active']
@@ -135,11 +154,14 @@ function saveAuthUser(PDO $db,array $input,?int $id,?int $version,int $actor,?st
             $db->prepare('INSERT INTO auth_users(name,login,email,contact_id,active,password_hash,creation_key) VALUES(?,?,?,?,?,?,?)')
                 ->execute([$data['name'],$data['login'],$data['email'],$data['contact_id'],$data['active'],password_hash($password,PASSWORD_DEFAULT),$creationKey]);
             $id=(int)$db->lastInsertId();
+            if($licensed)$db->prepare('UPDATE auth_users SET organization_id=? WHERE id=?')->execute([$org,$id]);
         }
         $db->prepare('DELETE FROM auth_user_groups WHERE user_id=?')->execute([$id]);
         $query=$db->prepare('INSERT INTO auth_user_groups(user_id,group_id) VALUES(?,?)');foreach($data['groups'] as $group)$query->execute([$id,$group]);
         if(!$existing && $db->query("SHOW TABLES LIKE 'company_user_access'")->fetch()) {
-            $db->prepare('INSERT IGNORE INTO company_user_access(user_id,company_id) VALUES(?,?)')->execute([$id,function_exists('companyActiveId')?companyActiveId():1]);
+            $defaultCompany=function_exists('companyActiveId')?companyActiveId():1;
+            $q=$db->prepare('SELECT id FROM business_company WHERE id=?'.($licensed?' AND organization_id=?':''));$q->execute($licensed?[$defaultCompany,$org]:[$defaultCompany]);
+            if($q->fetchColumn())$db->prepare('INSERT IGNORE INTO company_user_access(user_id,company_id) VALUES(?,?)')->execute([$id,$defaultCompany]);
         }
         if(array_key_exists('companies_present',$input)||array_key_exists('company_ids',$input)) {
             if(!authUserIsAdministrator($db,$actor))throw new InvalidArgumentException('Solo un Administrador puede asignar empresas a los usuarios.',403);
@@ -150,6 +172,7 @@ function saveAuthUser(PDO $db,array $input,?int $id,?int $version,int $actor,?st
             sort($companies,SORT_NUMERIC);
             if(!$companies&&!authUserIsAdministrator($db,$id))throw new InvalidArgumentException('Selecciona al menos una empresa autorizada para el usuario.');
             $q=$db->prepare('SELECT id FROM business_company WHERE id=?');foreach($companies as $company){$q->execute([$company]);if(!$q->fetchColumn())throw new InvalidArgumentException('Una de las empresas seleccionadas ya no existe.');}
+            if($licensed)foreach($companies as $company)platformAssertCompanyUser($db,$company,$id);
             $q=$db->prepare('SELECT company_id FROM company_user_access WHERE user_id=?');$q->execute([$id]);$previous=array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN));sort($previous,SORT_NUMERIC);
             if($previous!==$companies) {
                 $remove=$db->prepare('DELETE FROM company_user_access WHERE user_id=? AND company_id=?');foreach(array_diff($previous,$companies) as $company)$remove->execute([$id,$company]);
@@ -201,6 +224,7 @@ function createFirstAdministrator(PDO $db,array $input,string $tokenHash,int $no
         $db->prepare('INSERT INTO auth_users(name,login,email,active,password_hash,must_change_password) VALUES(?,?,?,1,?,0)')
             ->execute([$data['name'],$data['login'],$data['email'],password_hash($password,PASSWORD_DEFAULT)]);
         $id=(int)$db->lastInsertId();$db->prepare('INSERT INTO auth_user_groups(user_id,group_id) VALUES(?,?)')->execute([$id,$admin]);
+        if(platformInstalled($db))$db->prepare('UPDATE auth_users SET platform_owner=1 WHERE id=?')->execute([$id]);
         $db->prepare('UPDATE auth_state SET bootstrap_hash=NULL,bootstrap_expires=NULL,bootstrapped_at=? WHERE id=1')->execute([$now]);
         $db->commit();return $id;
     }catch(Throwable $exception){if($db->inTransaction())$db->rollBack();throw $exception;}
@@ -212,6 +236,7 @@ function resetAuthUserPassword(PDO $db,int $id,int $version,int $actor,mixed $pa
     $db->beginTransaction();
     try {
         authLockState($db);authRequireAdminActor($db,$actor,'password');
+        if(platformInstalled($db))platformAssertTarget($db,$actor,'auth_users',$id);
         $query=$db->prepare('UPDATE auth_users SET password_hash=?,must_change_password=1,auth_version=auth_version+1,version=version+1 WHERE id=? AND version=?');
         $query->execute([password_hash($password,PASSWORD_DEFAULT),$id,$version]);
         if($query->rowCount()!==1)throw new InvalidArgumentException('El usuario cambió en otra ventana. Recarga antes de restablecer la contraseña.',409);

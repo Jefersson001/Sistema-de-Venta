@@ -31,6 +31,7 @@
                         <a class="module-navigation-link <?= ($modulePageData['area']??'')==='map'?'module-navigation-active':'' ?>" href="index.php">Mapa de mesas</a>
                         <a class="module-navigation-link <?= ($modulePageData['area']??'')==='accounts'?'module-navigation-active':'' ?>" href="cuentas.php">Cuentas</a>
                     <?php elseif ($moduleKey === 'ajustes'): ?>
+                        <a class="module-navigation-link <?= ($modulePageData['area']??'')==='licenses'?'module-navigation-active':'' ?>" href="licencias.php" <?= ($modulePageData['area']??'')==='licenses'?'aria-current="page"':'' ?>>Licencias</a>
                         <a class="module-navigation-link <?= ($modulePageData['area']??'')==='settings'?'module-navigation-active':'' ?>" href="index.php" <?= ($modulePageData['area']??'')==='settings'?'aria-current="page"':'' ?>>Ajustes generales</a>
                         <a class="module-navigation-link <?= ($modulePageData['area']??'')==='company'?'module-navigation-active':'' ?>" href="empresa.php" <?= ($modulePageData['area']??'')==='company'?'aria-current="page"':'' ?>>Empresa</a>
                         <a class="module-navigation-link <?= ($modulePageData['area']??'')==='groups'?'module-navigation-active':'' ?>" href="grupos.php" <?= ($modulePageData['area']??'')==='groups'?'aria-current="page"':'' ?>>Grupos de acceso</a>

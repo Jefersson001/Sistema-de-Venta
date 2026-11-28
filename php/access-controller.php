@@ -21,6 +21,7 @@ function renderAccessGroups(): void
         }
         $db=createDatabaseConnection();$page['view']=$id||isset($_GET['new'])?'form':'list';
         if($id) {$page['record']=loadAccessGroup($db,$id);if(!$page['record']){http_response_code(404);throw new InvalidArgumentException('El grupo solicitado no existe.');}}
+        $page['sharedReadonly']=$id&&isset($page['record']['organization_id'])&&(int)$page['record']['organization_id']===0&&empty(permissionUser()['platform_owner']);
         $page['scopes']=[];
         foreach($page['record']['permissions'] as $code=>$scope) {
             $definition=accessPermissionCatalog()[$code]??null;

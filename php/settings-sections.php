@@ -5,6 +5,7 @@ function businessSettingsSections(): array
 {
     return [
         'general'=>['name'=>'General','description'=>'Identidad y monedas del negocio.','links'=>[
+            ['Organizaciones y licencias','Vigencia, empresas, usuarios activos y módulos contratados.','licencias.php'],
             ['Empresa','Nombre, documento, dirección y logo del negocio.','empresa.php'],
             ['Correo saliente','Remitente y conexión SMTP independientes para cada empresa.','correo.php'],
             ['WhatsApp y documentos','Mensaje, código de país y vencimiento de enlaces por empresa.','whatsapp.php'],

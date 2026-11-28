@@ -92,7 +92,7 @@ try {
     mcCheck($companyXpath->query('//*[@data-model-options="companies"]//a[normalize-space(.)="Eliminar" and contains(@href,"#company-delete")]')->length===1&&$companyXpath->query('//details[@id="company-delete"]//input[@name="confirmation"]')->length===1,'El menú Eliminar no abre el procedimiento de confirmación de empresa.');
     $r=authTestRequest($s,'/modules/contactos/index.php',$cookie);mcCheck($r[0]===200,'No abrió la consulta conjunta.');
     mcCheck(str_contains($r[1],'Segunda empresa de prueba')&&str_contains($r[1],'>Empresa</th>'),'El listado no identifica las empresas.');
-    $r=authTestRequest($s,'/modules/contactos/index.php?id='.$other,$cookie);mcCheck($r[0]===200&&str_contains($r[1],'Control del registro'),'La ficha no muestra auditoría.');
+    $r=authTestRequest($s,'/modules/contactos/index.php?id='.$other,$cookie);mcCheck($r[0]===200&&str_contains($r[1],'Cliente idéntico'),'No abre la ficha de la empresa autorizada.');
     foreach(['/modules/ventas/index.php','/modules/compras/index.php','/modules/inventario/index.php','/modules/contabilidad/index.php','/modules/dashboard/resumen.php'] as $path)mcCheck(authTestRequest($s,$path,$cookie)[0]===200,'Falló la consulta multiempresa de '.$path);
     mcCheck(authTestRequest($s,'/modules/contactos/index.php?new=1',$cookie,['csrf'=>$csrf,'company_scope'=>$scope[1],'action'=>'save_contact'])[0]===409,'Se aceptó un formulario de la selección anterior.');
     mcCheck(authTestRequest($s,'/empresas.php',$cookie,['csrf'=>$csrf,'companies'=>[99999999],'active_company'=>99999999])[0]===403,'Se aceptó una empresa no autorizada.');

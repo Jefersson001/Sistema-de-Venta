@@ -11,7 +11,10 @@ function permissionMap(): array
     if(!isset($GLOBALS['permission_map'])){$map=resolveAccessGroupPermissions(createDatabaseConnection(),permissionUser()['group_ids']);ksort($map,SORT_STRING);$GLOBALS['permission_map']=$map;}
     return $GLOBALS['permission_map'];
 }
-function permissionScope(string $resource,string $action='read'): ?string { return accessPermissionScope(permissionMap(),$resource.'.'.$action); }
+function permissionScope(string $resource,string $action='read'): ?string {
+    if(permissionRuntime()&&isset($GLOBALS['platform_license'])&&!platformModuleAllowed($GLOBALS['platform_license'],explode('.',$resource)[0]))return null;
+    return accessPermissionScope(permissionMap(),$resource.'.'.$action);
+}
 function permissionHas(string $resource,string $action='read'): bool { return permissionScope($resource,$action)!==null; }
 function permissionContact(): int { return permissionRuntime()?(int)(permissionUser()['contact_id']??0):0; }
 function permissionContacts(): array
@@ -97,6 +100,7 @@ function permissionRoute(string $path,array $query): ?string
     }
     if($file==='configuracion.php')return $module==='dashboard'?null:$module.'.configuration';
     return match($module.'/'.$file){
+        'ajustes/licencias.php'=>'ajustes.company',
         'ajustes/correo.php'=>'ajustes.mail',
         'ajustes/whatsapp.php'=>'ajustes.whatsapp',
         'ventas/compartir.php'=>'ventas.orders',

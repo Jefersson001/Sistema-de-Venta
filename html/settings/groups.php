@@ -16,6 +16,8 @@
         <nav class="contact-pagination" aria-label="Páginas de grupos"><span>Página <?= $page['currentPage'] ?> de <?= $page['pages'] ?></span><?php foreach(['Anterior'=>$page['currentPage']-1,'Siguiente'=>$page['currentPage']+1] as $label=>$number): ?><?php if($number>=1&&$number<=$page['pages']): ?><a class="contact-button" href="grupos.php?<?= $e(http_build_query(['q'=>$page['search'],'active'=>$page['filter'],'page'=>$number])) ?>"><?= $label ?></a><?php endif; ?><?php endforeach; ?></nav>
     <?php else: ?>
         <form class="contact-sheet" method="post" action="grupos.php?<?= $editing?'id='.(int)$record['id']:'new=1' ?>" data-access-group-form>
+            <?php if(!empty($page['sharedReadonly'])): ?><p class="notice">Este grupo compartido es de consulta. Crea un grupo propio para configurar los permisos de tu organización.</p><?php endif; ?>
+            <fieldset <?= !empty($page['sharedReadonly'])?'disabled':'' ?>><legend>Permisos del grupo</legend>
             <input type="hidden" name="csrf" value="<?= $e($page['csrf']) ?>"><input type="hidden" name="action" value="save_group"><input type="hidden" name="version" value="<?= (int)$record['version'] ?>"><?php if(!$editing): ?><input type="hidden" name="creation_key" value="<?= $e($page['creationKey']) ?>"><?php endif; ?>
             <div class="contact-form-grid"><label class="record-name-field">Nombre *<input name="name" required maxlength="120" value="<?= $e($record['name']) ?>"></label>
                 <label class="access-active-field"><input type="checkbox" name="active" value="1" <?= $record['active']?'checked':'' ?> <?= $administrator?'disabled':'' ?>>Activo</label><?php if($administrator): ?><input type="hidden" name="active" value="1"><?php endif; ?>
@@ -49,6 +51,7 @@
                 <?php endforeach; ?>
             </div>
             <div class="contact-form-actions"><button class="contact-button contact-button-primary">Guardar grupo</button><a class="contact-button" href="grupos.php">Descartar</a></div>
+            </fieldset>
         </form>
         <script src="../../js/access-groups.js?v=<?= filemtime(dirname(__DIR__,2).'/js/access-groups.js') ?>" defer></script>
     <?php endif; ?>

@@ -40,6 +40,7 @@ function recordActionSnapshot(PDO $db,array $m,array $row): string
 /** Foreign keys remain the final authority, including references added by future modules. */
 function recordCheckDelete(PDO $db,array $m,array $row): void
 {
+    if($m['key']==='groups'&&platformInstalled($db))platformAssertTarget($db,(int)permissionUser()['id'],'access_groups',(int)$row['id']);
     if($m['key']==='users')authCheckUserDeletion($db,(int)$row['id'],(int)permissionUser()['id']);
     if(isset($row['status'])&&$row['status']!=='draft')throw new InvalidArgumentException('Solo se eliminan borradores. Este documento debe cancelarse o revertirse desde su ficha.');
     if(!empty($row['system_key'])||!empty($row['is_system']))throw new InvalidArgumentException('Este registro forma parte de la configuración del sistema y no se puede eliminar.');

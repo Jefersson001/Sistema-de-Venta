@@ -18,7 +18,7 @@ function companyTables(): array
 
 function companySharedTables(): array
 {
-    return ['business_company','company_user_access','company_schema_tables','company_schema_state',
+    return ['platform_organizations','platform_licenses','platform_license_history','business_company','company_user_access','company_schema_tables','company_schema_state',
         'auth_users','auth_user_groups','auth_state','auth_login_limits','access_groups','access_permissions',
         'access_group_permissions','contact_countries','contact_states','contact_cities','contact_municipalities','contact_types','contact_document_types'];
 }

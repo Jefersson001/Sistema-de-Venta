@@ -13,6 +13,7 @@ function permissionFormActionAllowed(string $url,string $action): bool
     $path=parse_url($url,PHP_URL_PATH);parse_str(parse_url($url,PHP_URL_QUERY)??'',$query);
     if($path===authBasePath().'/logout.php')return true;
     if($path===authBasePath().'/empresas.php')return true;
+    if($path===authBasePath().'/modules/ajustes/licencias.php')return !empty(permissionUser()['platform_owner']);
     if($path===authBasePath().'/modules/ajustes/empresa.php') {
         if(in_array($action,['save_company_users','delete_company'],true))return (bool)permissionUser()['administrator'];
         if($action==='save_company')return permissionHas('ajustes.company','edit')&&(!isset($query['new'])||permissionUser()['administrator']);

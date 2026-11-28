@@ -4,9 +4,12 @@ require_once __DIR__.'/company-catalog.php';
 
 function companyAvailable(PDO $db,array $user): array
 {
-    if($user['administrator'])return $db->query('SELECT id,name,version FROM business_company ORDER BY name,id')->fetchAll();
+    if(!empty($user['platform_owner'])||($user['administrator']&&!platformInstalled($db)))return $db->query('SELECT id,name,version FROM business_company ORDER BY name,id')->fetchAll();
+    if($user['administrator']){$q=$db->prepare('SELECT id,name,version FROM business_company WHERE organization_id=? ORDER BY name,id');$q->execute([$user['organization_id']]);return $q->fetchAll();}
     $q=$db->prepare('SELECT c.id,c.name,c.version FROM business_company c JOIN company_user_access a ON a.company_id=c.id WHERE a.user_id=? ORDER BY c.name,c.id');
-    $q->execute([$user['id']]);return $q->fetchAll();
+    $q->execute([$user['id']]);$rows=$q->fetchAll();
+    if(platformInstalled($db)){$q=$db->prepare('SELECT id FROM business_company WHERE organization_id=?');$q->execute([$user['organization_id']]);$ids=array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN));$rows=array_values(array_filter($rows,static fn($r)=>in_array((int)$r['id'],$ids,true)));}
+    return $rows;
 }
 
 function companyScopeToken(): string
@@ -38,7 +41,8 @@ function companyInitialize(array $user,bool $json=false): array
         $q=$db->prepare('SELECT company_id FROM `'.$recordTable.'` WHERE id=?');$q->execute([$recordId]);$owner=(int)$q->fetchColumn();
         if(in_array($owner,$selected,true))$readSelected=[$owner];
     }
-    $GLOBALS['company_context']=['active'=>$active,'selected'=>$selected,'read_selected'=>$readSelected,'actor'=>(int)$user['id'],'companies'=>$companies,'tables'=>$tables];
+    $GLOBALS['company_context']=['active'=>$active,'selected'=>$selected,'read_selected'=>$readSelected,'actor'=>(int)$user['id'],'companies'=>$companies,'tables'=>$tables,
+        'organization_id'=>(int)($user['organization_id']??1),'platform_owner'=>!empty($user['platform_owner']),'licensed'=>platformInstalled($db)];
     $q=$db->prepare('SELECT a.company_id,a.contact_id FROM company_user_access a WHERE a.user_id=? AND a.contact_id IS NOT NULL');$q->execute([$user['id']]);
     $contacts=[];foreach($q->fetchAll() as $assignment)if(in_array((int)$assignment['company_id'],$selected,true))$contacts[(int)$assignment['company_id']]=(int)$assignment['contact_id'];
     // A salesperson contact belongs to exactly one company. Never apply its
