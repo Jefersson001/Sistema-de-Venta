@@ -50,6 +50,24 @@ El instalador crea primero un respaldo completo en `php/backups/before-review-fi
 
 ## Pruebas
 
+### Abonos y saldo en mensajes de factura
+
+En las plantillas de **Correo saliente** y **WhatsApp y documentos**, el mensaje de factura admite:
+
+```text
+Total de la factura: {total}
+Total abonado: {total_abonado}
+Saldo pendiente: {saldo_pendiente}
+```
+
+Los nuevos valores incluyen la moneda. Se calculan al generar la vista previa o preparar el envío con el mismo servicio de deuda de la ficha de factura: solo cuentan las aplicaciones confirmadas; los pagos pendientes no reducen el saldo informado y los cancelados no se cuentan. Las notas de crédito registradas ajustan la deuda. Si la factura en VES conserva referencia USD, ambos importes se muestran en USD, igual que en su ficha, evitando sumar bolívares pagados a tasas distintas como si fueran dólares.
+
+Estas variables representan la factura del mensaje seleccionado, aunque la ventana se haya abierto desde una orden, entrega o venta directa. En mensajes de orden, entrega o nota de crédito, se sustituyen por «No aplica a este documento»; no se agregan saldos de facturas relacionadas de forma ambigua. Un mensaje ya preparado/enviado conserva su instantánea; al preparar uno nuevo se consultan los pagos actuales.
+
+No se modifican automáticamente las plantillas personalizadas guardadas. Las líneas se agregan en la configuración de cada canal y empresa. No cambia el esquema de base de datos.
+
+Prueba: `C:\xampp\php\php.exe test/company-mail.php`, que incluye `test/document-message-balances.php` con pagos confirmados/pendientes/cancelados, importes USD y VES indexados, notas de crédito y renderizado por ambos canales en una base temporal.
+
 ```powershell
 C:\xampp\php\php.exe test/record-actions.php
 C:\xampp\php\php.exe test/transfer.php
