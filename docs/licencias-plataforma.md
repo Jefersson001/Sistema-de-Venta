@@ -1,6 +1,6 @@
 # Organizaciones y licencias — primera entrega
 
-Implementación local de las fases 1–5: organizaciones, contratos, controles de acceso y preparación automática desde una solicitud aprobada del portal. La selección manual/asistida y el asistente por módulos quedan para las fases siguientes.
+Implementación local de las fases 1–7: organizaciones, contratos, controles de acceso, preparación automática desde una solicitud aprobada y configuración manual/asistida. La validación final y la activación integrada del recorrido corresponden a la fase 8.
 
 ## Uso
 
@@ -62,3 +62,42 @@ C:\xampp\php\php.exe test/commercial-provisioning.php --browser
 ```
 
 Cubre autorización y CSRF, solicitud sin aprobar, validación, versión obsoleta, fallo forzado con rollback, configuraciones iniciales, contraseña temporal, aislamiento, licencia pendiente y activación, POST repetido, preparación simultánea, migración repetida y vistas de formulario/resultado a 1440, 768, 390 y 320 píxeles.
+
+## Configuración manual o asistida (fases 6 y 7)
+
+Después de crear el ambiente, **Configurar ambiente** abre `configurar-demo.php?request=ID` en la administración comercial. Se puede elegir:
+
+- **Asistida:** crear los parámetros directamente en el portal, con formularios por sección y líneas agregables.
+- **Manual:** configurar en el ERP con la cuenta de dueño y confirmar cada revisión en el portal. Los enlaces abren la sección correspondiente; se debe seleccionar la empresa correcta en la cabecera del ERP. El portal no modifica la selección de empresas ni suplanta una sesión ERP.
+
+El avance queda guardado en base de datos. Cambiar de modalidad conserva los registros y pasos. Se puede regresar a los pasos ya revisados, salir y retomar el primer pendiente. Los pasos posteriores permanecen bloqueados hasta revisar los anteriores. En teléfono se utiliza un selector de paso; en computadora, la navegación lateral.
+
+El recorrido se adapta a los módulos de la licencia:
+
+| Paso | Configuración |
+|---|---|
+| Empresa | Nombre comercial, razón social, documento, teléfono, correo, web y dirección. |
+| Monedas y tasa | Selección de las monedas activas existentes, tasa disponible y tasa manual por fecha. No reemplaza una tasa diferente ya registrada. |
+| Contactos | Revisión de tipos de contacto y documento. Son catálogos compartidos, por lo que no se modifican desde este asistente. |
+| Inventario | Almacenes, ubicación interna por almacén y categorías, con opción para restaurante. |
+| Cajas y bancos | Cuentas por nombre, tipo y moneda. Se muestran las cuentas y métodos de pago ya disponibles. |
+| Ventas | Términos de pago e impuestos adicionales. |
+| Compras | Impuestos de compra; utiliza monedas, cuentas y términos compartidos con la configuración del negocio. |
+| Restaurante | Áreas y mesas, capacidad y posición inicial disponible en el mapa. |
+| Ventas directas | Revisión de almacenes y ubicaciones y orientación para vincular vendedores y usuarios dentro del ERP. |
+| Compras directas | Revisión de la configuración de inventario compartida y permisos necesarios. |
+| Usuarios y accesos | Revisión del administrador inicial, organización, límites y módulos. Los usuarios y roles adicionales se gestionan desde el ERP. |
+
+Los formularios agregan registros. No borran ni cambian silenciosamente catálogos que ya existan: si se repite el mismo nombre y configuración, reutilizan el registro; si difiere, piden revisarlo en el ERP o usar otro nombre. Los campos de empresa y monedas tienen comprobaciones de versión. Cada paso se confirma en una transacción junto con su avance; ante error se revierte todo el paso. Cambios simultáneos desde otra ventana se rechazan por versión y no sobrescriben el avance.
+
+Solo un administrador comercial activo, sobre una solicitud aprobada con ambiente creado y licencia todavía pendiente, puede guardar el recorrido. La empresa de destino siempre se obtiene del vínculo de la solicitud, nunca de un ID enviado por el navegador. Las claves foráneas y las comprobaciones usan el contexto explícito de esa empresa. Las dos nuevas tablas `commercial_demo_setup` y `commercial_demo_setup_steps` son metadatos globales del proceso comercial, fuera del catálogo de tablas operativas empresariales. Migración: `20261128211223_asistente_configuracion_demo.php`.
+
+Completar los pasos **no significa que la demo esté activada o que se haya ejecutado la validación final de la fase 8**. La licencia conserva su estado pendiente y no empieza a consumir días. Si alguien la activa o suspende desde el ERP, el asistente pasa a consulta para proteger la configuración de una empresa ya operativa.
+
+Prueba adicional en una base aislada, con navegador:
+
+```powershell
+C:\xampp\php\php.exe test/commercial-provisioning.php --onboarding
+```
+
+Cubre ambos modos, pasos según licencia, orden, pausa y reanudación, catálogos creados, tasa manual, conflictos, rollback tras una línea inválida, reutilización sin duplicados, separación de empresas, restricción tras activación, migración repetida, todas las vistas a 1440/768/390/320 píxeles, líneas dinámicas y guardado real desde Chrome.

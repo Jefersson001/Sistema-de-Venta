@@ -27,6 +27,7 @@ try {
     echo "RUN additive legacy migration, repeat and retained data\n";
     // Simulate pre-feature database containing users/companies; never touch the real installation.
     $before=$db->query('SELECT id,name FROM business_company ORDER BY id')->fetchAll();
+    $db->exec('DROP TABLE IF EXISTS commercial_demo_setup_steps,commercial_demo_setup');
     $db->exec('DROP TABLE IF EXISTS commercial_demo_environments');
     $db->exec('DROP TABLE platform_license_history,platform_licenses,platform_organizations');
     if($db->query("SHOW INDEX FROM access_groups WHERE Key_name='platform_group_name'")->fetch())$db->exec('ALTER TABLE access_groups DROP INDEX platform_group_name,ADD UNIQUE KEY name(name)');
