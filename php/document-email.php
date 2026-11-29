@@ -4,6 +4,7 @@ require_once __DIR__.'/company-mail.php';
 require_once __DIR__.'/document-print.php';
 require_once __DIR__.'/currency-repository.php';
 require_once __DIR__.'/document-messages.php';
+require_once __DIR__.'/payments-repository.php';
 
 function emailInvoice(PDO $db,int $id,string $type): array {
     $resource=permissionInvoiceResource($type);permissionRequire($resource,'send',$id);
@@ -102,6 +103,15 @@ function emailMessageRates(PDO $db,array $row,bool $stock,int $company): array {
     }
     return ['{tasa_factura}'=>$historical,'{tasa_actual}'=>$current,'{fecha_envio}'=>$now->format('d/m/Y H:i')];
 }
+function emailMessageBalances(PDO $db,array $invoice,string $kind): array {
+    $unavailable='No aplica a este documento';
+    if($kind!=='invoice'||($invoice['document_type']??'invoice')!=='invoice')return ['{total_abonado}'=>$unavailable,'{saldo_pendiente}'=>$unavailable];
+    $debt=paymentDebtPosition($db,$invoice);
+    $balance=($invoice['status']==='cancel'||($invoice['payment_state']??'')==='reversed')?'0.00':$debt['unpaid'];
+    if(bccomp($balance,'0',2)<0)$balance='0.00';
+    return ['{total_abonado}'=>decimalDisplay($debt['settled']).' '.$debt['currency'],
+        '{saldo_pendiente}'=>decimalDisplay($balance).' '.$debt['currency']];
+}
 function emailRenderedMessage(PDO $db,array $record,string $kind,array $settings,?array $choices=null,array $extraVariables=[],?array $documentData=null): string {
     $choices??=emailSourceChoices($db,$record,$kind);$choice=$choices[$record['email_default']];$model=transferRouteModel($choice['source']);if(!$model)throw new InvalidArgumentException('Documento no disponible.');
     $data=$documentData??businessDocumentData($db,$model,(int)$record['id']);$row=$data['row'];$stock=$data['stock'];$currency=$stock?'':(string)$row['currency_code'];$products=[];
@@ -125,6 +135,7 @@ function emailRenderedMessage(PDO $db,array $record,string $kind,array $settings
         '{vencimiento}'=>$row['due_date']??'',
     ];
     if(str_contains($template,'{tasa_factura}')||str_contains($template,'{tasa_actual}')||str_contains($template,'{fecha_envio}'))$variables+=emailMessageRates($db,$row,$stock,(int)$row['company_id']);
+    if(str_contains($template,'{total_abonado}')||str_contains($template,'{saldo_pendiente}'))$variables+=emailMessageBalances($db,$row,$kind);
     $body=strtr($template,$variables+$extraVariables);
     if(strlen($body)>60000)throw new InvalidArgumentException('El mensaje es demasiado extenso. Reduce la plantilla o envía únicamente los documentos PDF.');return $body;
 }

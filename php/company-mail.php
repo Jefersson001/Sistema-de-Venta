@@ -32,7 +32,7 @@ function companyMailDefaultMessage(): string {
 }
 function companyMailMessageTemplate(mixed $value,array $extraVariables=[]): string {
     $text=mailText($value,10000,true);if($text==='')throw new InvalidArgumentException('Escribe el mensaje predeterminado del correo.');
-    $allowed=array_merge(['cliente','empresa','documento','productos','total','moneda','medios_pago','fecha','vencimiento','tasa_factura','tasa_actual','fecha_envio'],$extraVariables);
+    $allowed=array_merge(['cliente','empresa','documento','productos','total','total_abonado','saldo_pendiente','moneda','medios_pago','fecha','vencimiento','tasa_factura','tasa_actual','fecha_envio'],$extraVariables);
     preg_match_all('/\{([^{}]+)\}/',$text,$matches);foreach($matches[1] as $key)if(!in_array($key,$allowed,true))throw new InvalidArgumentException('La plantilla contiene una variable de mensaje no reconocida.');
     return $text;
 }

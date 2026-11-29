@@ -42,6 +42,7 @@ try{
     require __DIR__.'/process-mail-cases.php';
     require __DIR__.'/mail-message-cases.php';
     require __DIR__.'/document-content-cases.php';
+    require __DIR__.'/document-message-balances.php';
     $before=$db->query('SELECT * FROM company_mail_settings ORDER BY id')->fetchAll();$logs=$db->query('SELECT * FROM document_email_log ORDER BY id')->fetchAll();$migration($db);$processMailMigration($db);$templateMigration($db);$paymentMigration($db);cmCheck($before===$db->query('SELECT * FROM company_mail_settings ORDER BY id')->fetchAll()&&$logs===$db->query('SELECT * FROM document_email_log ORDER BY id')->fetchAll(),'Migration repeat changed data.');
     $other=createBusinessCompany($db,['name'=>'Empresa Dos'],$actor);cmCheck(!loadCompanyMail($db,$other)['enabled']&&!loadCompanyMail($db,$other)['has_password'],'New company inherited SMTP.');try{companyMailDecrypt($raw['password_cipher'],$other);throw new LogicException('Cross-company cipher decrypted.');}catch(RuntimeException){}
     $db->exec('SET @nexo_company_id='.$other);$settings['version']='0';$settings['from_email']=$settings['smtp_user']='empresa2@example.test';$settings['smtp_password']='other-test-application';$settings['message_template']='Mensaje empresa dos {cliente}';saveCompanyMail($db,$other,$settings);cmCheck(loadCompanyMail($db,1)['from_email']==='empresa1@example.test'&&loadCompanyMail($db,$other)['from_email']==='empresa2@example.test'&&loadCompanyMail($db,1)['message_template']!==loadCompanyMail($db,$other)['message_template'],'Settings shared across companies.');
