@@ -33,7 +33,20 @@ function commercialPrepareEnvironment(PDO $db,int $request,int $version,array $i
         $q=$db->prepare('SELECT * FROM commercial_demo_requests WHERE id=? FOR UPDATE');$q->execute([$request]);$r=$q->fetch();
         if(!$r)throw new InvalidArgumentException('La solicitud no existe.',404);
         if($r['status']!=='approved')throw new InvalidArgumentException('Primero debes aprobar la solicitud.',409);
-        if($existing=commercialEnvironment($db,$request)){$db->commit();return $existing;}
+        if($existing=commercialEnvironment($db,$request)){
+            $setupPreference=(($r['setup_preference']??null)==='client')?'client':'admin';
+            $assignmentCheck=$db->prepare('SELECT 1 FROM commercial_demo_setup_assignment WHERE request_id=?');
+            $assignmentCheck->execute([$request]);
+            if(!$assignmentCheck->fetchColumn()){
+                $db->prepare('INSERT INTO commercial_demo_setup_assignment(request_id,configured_by,assigned_by) VALUES(?,?,?)')
+                    ->execute([$request,$setupPreference,$admin]);
+                if($setupPreference==='client'&&$db->query("SHOW TABLES LIKE 'commercial_demo_setup'")->fetch()){
+                    $db->prepare('INSERT INTO commercial_demo_setup(request_id,mode,version,updated_by) VALUES(?,\'guided\',1,?)')
+                        ->execute([$request,$admin]);
+                }
+            }
+            $db->commit();return $existing;
+        }
         if((int)$r['version']!==$version)throw new InvalidArgumentException('La solicitud cambió. Recarga antes de preparar el ambiente.',409);
         if(!$r['portal_account_id'])throw new InvalidArgumentException('Esta solicitud necesita una cuenta de cliente en el portal.');
         $q=$db->prepare('SELECT id FROM commercial_portal_accounts WHERE id=? AND active=1');$q->execute([$r['portal_account_id']]);
@@ -65,6 +78,13 @@ function commercialPrepareEnvironment(PDO $db,int $request,int $version,array $i
         $db->prepare('INSERT INTO company_user_access(user_id,company_id) VALUES(?,?)')->execute([$user,$companyId]);
         $db->prepare('INSERT INTO commercial_demo_environments(request_id,portal_account_id,organization_id,company_id,user_id,prepared_by) VALUES(?,?,?,?,?,?)')
             ->execute([$request,$r['portal_account_id'],$org,$companyId,$user,$admin]);
+        $setupPreference=(($r['setup_preference']??null)==='client')?'client':'admin';
+        $db->prepare('INSERT INTO commercial_demo_setup_assignment(request_id,configured_by,assigned_by) VALUES(?,?,?) ON DUPLICATE KEY UPDATE configured_by=VALUES(configured_by),assigned_by=VALUES(assigned_by)')
+            ->execute([$request,$setupPreference,$admin]);
+        if($setupPreference==='client'){
+            $db->prepare('INSERT INTO commercial_demo_setup(request_id,mode,version,updated_by) VALUES(?,\'guided\',1,?) ON DUPLICATE KEY UPDATE mode=VALUES(mode),version=version+1,updated_by=VALUES(updated_by)')
+                ->execute([$request,$admin]);
+        }
         $snapshot=platformLicense($db,$org);$snapshot['commercial_admin_id']=$admin;$snapshot['demo_request_id']=$request;
         $db->prepare("INSERT INTO platform_license_history(organization_id,actor_id,event,snapshot_json) VALUES(?,NULL,'demo_prepared',?)")
             ->execute([$org,json_encode($snapshot,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);

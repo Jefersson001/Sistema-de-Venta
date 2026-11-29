@@ -18,7 +18,7 @@ function renderCommercialPortal(): void {
     try{
         $user=commercialPortalUser();$view=$user?'cuenta':($view==='registro'?'registro':'login');
         if($method==='POST'){
-            foreach(['full_name','business_name','email','phone','sector','city','company_count','user_count','plan_key','contact_method','requirements','consent'] as $key)if(is_string($_POST[$key]??null)&&strlen($_POST[$key])<=10000)$input[$key]=$_POST[$key];
+            foreach(['full_name','business_name','email','phone','sector','city','company_count','user_count','plan_key','contact_method','setup_preference','requirements','consent'] as $key)if(is_string($_POST[$key]??null)&&strlen($_POST[$key])<=10000)$input[$key]=$_POST[$key];
             if((int)($_SERVER['CONTENT_LENGTH']??0)>16000)throw new InvalidArgumentException('El formulario es demasiado extenso.');
             if(!authCheckCsrf($_POST['csrf']??null))throw new InvalidArgumentException('El formulario venció. Recarga e inténtalo de nuevo.',403);
             $action=$_POST['action']??'';$db=createDatabaseConnection(true);
@@ -62,11 +62,11 @@ function renderCommercialPortal(): void {
         $hasApprovedDemo=$counts['approved']>0;
         $filteredTotal=$status!==''?$counts[$status]:$total;$pages=max(1,(int)ceil($filteredTotal/20));$current=min($pages,max(1,(int)($_GET['page']??1)));
         $where='portal_account_id=?';$params=[$user['id']];if($status!==''){$where.=' AND status=?';$params[]=$status;}
-        $q=$db->prepare('SELECT id,sector,city,company_count,user_count,plan_key,contact_method,requirements,status,created_at FROM commercial_demo_requests WHERE '.$where.' ORDER BY id DESC LIMIT 20 OFFSET '.(($current-1)*20));$q->execute($params);$rows=$q->fetchAll();
+        $q=$db->prepare('SELECT id,sector,city,company_count,user_count,plan_key,contact_method,setup_preference,requirements,status,created_at FROM commercial_demo_requests WHERE '.$where.' ORDER BY id DESC LIMIT 20 OFFSET '.(($current-1)*20));$q->execute($params);$rows=$q->fetchAll();
         $q=$db->prepare('SELECT e.request_id,e.status,e.message,e.created_at FROM commercial_demo_events e JOIN commercial_demo_requests r ON r.id=e.request_id WHERE r.portal_account_id=? AND r.id IN ('.implode(',',array_map(static fn($r)=>(int)$r['id'],$rows)?:[0]).') ORDER BY e.id');$q->execute([$user['id']]);foreach($q->fetchAll() as $event)$events[$event['request_id']][]=$event;
         if($detailRequested){
             $detailId=filter_var($_GET['request'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
-            if($detailId){$q=$db->prepare('SELECT id,full_name,business_name,email,phone,sector,city,company_count,user_count,plan_key,contact_method,requirements,status,created_at FROM commercial_demo_requests WHERE id=? AND portal_account_id=?');$q->execute([$detailId,$user['id']]);$requestDetail=$q->fetch()?:null;}
+            if($detailId){$q=$db->prepare('SELECT id,full_name,business_name,email,phone,sector,city,company_count,user_count,plan_key,contact_method,setup_preference,requirements,status,created_at FROM commercial_demo_requests WHERE id=? AND portal_account_id=?');$q->execute([$detailId,$user['id']]);$requestDetail=$q->fetch()?:null;}
             if(!$requestDetail){http_response_code(404);$errors[]='No encontramos esa solicitud en tu cuenta.';}
             else{$q=$db->prepare('SELECT status,message,created_at FROM commercial_demo_events WHERE request_id=? ORDER BY id');$q->execute([$requestDetail['id']]);$detailEvents=$q->fetchAll();}
         }

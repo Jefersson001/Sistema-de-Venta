@@ -10,6 +10,12 @@ function commercialPlans(): array {
 }
 function commercialSectors(): array {return ['retail'=>'Comercio y tiendas','distribution'=>'Distribución y venta en calle','restaurant'=>'Restaurante o cafetería','bakery'=>'Panadería o alimentos','fashion'=>'Ropa, calzado y accesorios','other'=>'Otro negocio con venta de productos'];}
 function commercialStatuses(): array {return ['new'=>'Nueva','approved'=>'Aprobada','rejected'=>'Rechazada','contacted'=>'Contactado','scheduled'=>'Demo coordinada','closed'=>'Cerrada'];}
+function commercialSetupPreferences(): array {
+    return [
+        'admin'=>'Lo configura la administración',
+        'client'=>'Lo configura el cliente',
+    ];
+}
 function commercialDemoPhases(string $status): array {
     $phases=['new'=>'Solicitud enviada'];
     if(in_array($status,['contacted','scheduled'],true))$phases[$status]=commercialStatuses()[$status];

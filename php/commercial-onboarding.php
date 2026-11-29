@@ -115,23 +115,29 @@ function demoSetupSave(PDO $db,int $request,int $version,int $admin,string $acti
         }else{
             $q=$db->prepare('SELECT id FROM commercial_admin_accounts WHERE id=? AND active=1 FOR UPDATE');$q->execute([$admin]);if(!$q->fetchColumn())throw new InvalidArgumentException('Administración comercial no autorizada.',403);
         }
-        $q=$db->prepare("SELECT id FROM commercial_demo_requests WHERE id=? AND status='approved' FOR UPDATE");$q->execute([$request]);if(!$q->fetchColumn())throw new InvalidArgumentException('La solicitud debe estar aprobada.',409);
+        $q=$db->prepare("SELECT id,setup_preference FROM commercial_demo_requests WHERE id=? AND status='approved' FOR UPDATE");$q->execute([$request]);$requestRecord=$q->fetch();if(!$requestRecord)throw new InvalidArgumentException('La solicitud debe estar aprobada.',409);
         $env=commercialEnvironment($db,$request);if(!$env)throw new InvalidArgumentException('Primero crea el ambiente.',409);
         $l=platformLicense($db,(int)$env['organization_id'],true);if($l['state']!=='pending')throw new InvalidArgumentException('La licencia ya fue activada o suspendida. Modifica sus parámetros desde el sistema.',409);
         $state=demoSetupState($db,$request);if((int)$state['version']!==$version)throw new InvalidArgumentException('La configuración cambió en otra ventana. Recarga antes de guardar.',409);
+        $steps=demoSetupSteps($env);
+        if(in_array($action,['mode','step'],true)&&count(array_intersect(array_keys($steps),array_keys($state['steps'])))===count($steps))
+            throw new InvalidArgumentException('La configuración llegó a Validación y quedó bloqueada. Solo se permite revisar y activar la demo.',409);
         if($action==='mode'){
             $mode=$input['mode']??'';if(!in_array($mode,['manual','guided'],true))throw new InvalidArgumentException('Selecciona configuración manual o asistida.');
-            $assignee=$input['configured_by']??(demoSetupAssignment($db,$request)['configured_by']??'admin');
+            $assignment=demoSetupAssignment($db,$request);
+            $assignee=$assignment['configured_by']??(in_array($requestRecord['setup_preference'],['admin','client'],true)?$requestRecord['setup_preference']:'admin');
             if(!in_array($assignee,['admin','client'],true))throw new InvalidArgumentException('Selecciona quién configurará el ambiente.');
+            if(array_key_exists('configured_by',$input)&&$input['configured_by']!==$assignee)
+                throw new InvalidArgumentException('El responsable quedó definido en la solicitud y no se puede cambiar.',409);
             if($assignee==='client'){
                 $q=$db->prepare('SELECT p.id FROM commercial_demo_requests r JOIN commercial_portal_accounts p ON p.id=r.portal_account_id WHERE r.id=? AND p.active=1');$q->execute([$request]);
                 if(!$q->fetchColumn())throw new InvalidArgumentException('La solicitud necesita una cuenta de cliente activa.');
-                $mode='guided';
+                if($mode!=='guided')throw new InvalidArgumentException('El cliente eligió configurar el ambiente; la modalidad asistida es obligatoria.',409);
             }
-            $db->prepare('INSERT INTO commercial_demo_setup_assignment(request_id,configured_by,assigned_by) VALUES(?,?,?) ON DUPLICATE KEY UPDATE configured_by=VALUES(configured_by),assigned_by=VALUES(assigned_by)')->execute([$request,$assignee,$admin]);
+            if(!$assignment)$db->prepare('INSERT INTO commercial_demo_setup_assignment(request_id,configured_by,assigned_by) VALUES(?,?,?)')->execute([$request,$assignee,$admin]);
         }
         elseif($action==='step'){
-            if($portalClient===null&&(demoSetupAssignment($db,$request)['configured_by']??'admin')==='client')throw new InvalidArgumentException('La configuración está a cargo del cliente. Cambia el responsable para editarla.',403);
+            if($portalClient===null&&(demoSetupAssignment($db,$request)['configured_by']??'admin')==='client')throw new InvalidArgumentException('La configuración está a cargo del cliente. Administración solo puede revisar y activar.',403);
             $mode=$state['mode'];if(!in_array($mode,['manual','guided'],true))throw new InvalidArgumentException('Elige primero el modo de configuración.');
             $step=$input['step']??'';$steps=demoSetupSteps($env);if(!is_string($step)||!isset($steps[$step]))throw new InvalidArgumentException('Paso no disponible para esta licencia.',403);
             foreach(array_keys($steps) as $key){if($key===$step)break;if(!isset($state['steps'][$key]))throw new InvalidArgumentException('Completa primero los pasos anteriores.',409);}

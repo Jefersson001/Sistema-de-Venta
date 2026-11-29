@@ -41,11 +41,14 @@ function renderDemoSetup(bool $inline=false,?int $requestId=null,bool $clientSet
     }
     $selected=($inline?($_GET['setup_step']??''):($_GET['step']??''));if(!is_string($selected)||($selected!==''&&$selected!=='final'&&!isset($steps[$selected])))authStop(404,'Paso no disponible.');
     $firstPending='';foreach(array_keys($steps) as $key)if(!isset($state['steps'][$key])){$firstPending=$key;break;}
+    $completed=count(array_intersect(array_keys($steps),array_keys($state['steps'])));
+    $setupLocked=$completed===count($steps);
+    if($setupLocked&&$selected!==''&&$selected!=='final'&&$inline)$selected='final';
     if($selected!==''&&$selected!=='final')foreach(array_keys($steps) as $key){if($key===$selected)break;if(!isset($state['steps'][$key]))authStop(409,'Completa primero los pasos anteriores.');}
     if($state['mode']==='unselected'&&$selected!=='final')$selected='';
     $data=demoSetupData($db,$environment);$base=authBasePath();$e='authEscape';
-    $editable=$environment['state']==='pending';$completed=count(array_intersect(array_keys($steps),array_keys($state['steps'])));
-    $setupEditable=$editable&&($clientSetup||($assignment['configured_by']??'admin')==='admin');
+    $editable=$environment['state']==='pending';
+    $setupEditable=$editable&&!$setupLocked&&($clientSetup||($assignment['configured_by']??'admin')==='admin');
     if($selected==='final'){$review=demoActivationReview($db,$environment);$activation=demoActivationRecord($db,$id);$currentLicense=platformLicense($db,(int)$environment['organization_id']);}
     if($inline&&isset($_SESSION[$flashKey][$id])){$flash=$_SESSION[$flashKey][$id];$errors=$flash['errors'];$replayedInput=$flash['input'];unset($_SESSION[$flashKey][$id]);}
     if($clientSetup&&!$inline){header('Location: '.demoSetupPageUrl($id,$selected,true,true),true,303);return null;}

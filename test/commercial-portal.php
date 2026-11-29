@@ -11,6 +11,7 @@ try{
     $smtpFixture=startCommercialSmtpFixture();
     $server=startAuthTestServer();$db=$server['db'];
     $baseMigration=require dirname(__DIR__).'/php/migrations/versioned/20261127173632_solicitudes_demo_sitio_comercial.php';$baseMigration($db);
+    $setupPreferenceMigration=require dirname(__DIR__).'/php/migrations/versioned/20261129132225_preferencia_preparacion_solicitud_demo.php';$setupPreferenceMigration($db);$setupPreferenceMigration($db);
     // A legacy anonymous request must survive, but must never be claimed by email.
     $legacy=['full_name'=>'Legacy','business_name'=>'Legacy business','email'=>'prospect@example.test','phone'=>'04121234567','city'=>'','requirements'=>'Legacy private request','sector'=>'retail','company_count'=>'1','user_count'=>'1-3','plan_key'=>'essential','contact_method'=>'email'];
     $legacyId=commercialSaveDemo($db,$legacy,bin2hex(random_bytes(32)),'legacy-ip');
@@ -57,7 +58,7 @@ try{
     portalCheck(authTestRequest($server,'/modules/ventas/index.php',$cookies['one'])[0]===303&&authTestRequest($server,'/solicitudes-demo.php',$cookies['one'])[0]===303,'Portal account grants ERP access.');
     portalCheck(!str_contains($dashboard,'name="request_key"'),'Dashboard still embeds the create form.');
     [$createCode,$createForm]=authTestRequest($server,'/portal-demo.php?section=solicitar',$cookies['one']);portalCheck($createCode===200&&str_contains($createForm,'request-create-form'),'Separate create view missing.');
-    $post=['csrf'=>authTestToken($dashboard),'action'=>'request','request_key'=>authTestToken($createForm,'request_key'),'sector'=>'retail','city'=>'Maracay','company_count'=>'2','user_count'=>'4-6','plan_key'=>'growth','contact_method'=>'email','requirements'=>'Private prospect ONE needs inventory','consent'=>'1','website'=>'','portal_account_id'=>'99999','email'=>'forged@example.test'];
+    $post=['csrf'=>authTestToken($dashboard),'action'=>'request','request_key'=>authTestToken($createForm,'request_key'),'sector'=>'retail','city'=>'Maracay','company_count'=>'2','user_count'=>'4-6','plan_key'=>'growth','contact_method'=>'email','setup_preference'=>'client','requirements'=>'Private prospect ONE needs inventory','consent'=>'1','website'=>'','portal_account_id'=>'99999','email'=>'forged@example.test'];
     foreach([['csrf'=>'bad'],['consent'=>''],['sector'=>['bad']],['plan_key'=>'bad'],['website'=>'spam']] as $change)portalCheck(in_array(authTestRequest($server,'/portal-demo.php',$cookies['one'],array_replace($post,$change))[0],[403,422],true),'Invalid request accepted.');
     portalCheck(authTestRequest($server,'/portal-demo.php',$cookies['one'],$post)[0]===303,'Demo request failed.');
     $q=$db->prepare('SELECT * FROM commercial_demo_requests WHERE request_key=?');$q->execute([$post['request_key']]);$lead=$q->fetch();portalCheck((int)$lead['portal_account_id']===(int)$account['id']&&$lead['email']===$account['email'],'Posted owner or contact data overrode authenticated account.');

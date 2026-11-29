@@ -112,17 +112,19 @@ Cubre ambos modos, pasos según licencia, orden, pausa y reanudación, catálogo
 
 ### Responsable de la configuración
 
-En la pestaña **Preparación de ambiente**, después de crear la empresa y el usuario inicial, administración elige **Lo configuro yo** o **Lo configura el cliente**. La segunda opción utiliza siempre la modalidad asistida y habilita **Configurar mi ambiente** dentro de la solicitud del cliente. Aprobar por sí solo no concede este permiso.
+Al crear la solicitud, el cliente elige quién configurará el ambiente. Esa decisión aparece como información en **Datos de la solicitud** y no se puede cambiar desde administración ni desde una petición manipulada. Si el cliente se encarga, la preparación crea el recorrido en modalidad asistida y habilita **Configurar mi ambiente** dentro de su solicitud. Aprobar por sí solo no concede este permiso.
 
 El cliente completa únicamente los pasos y catálogos del ambiente vinculado a su solicitud. Puede guardar, salir y continuar; no elige modalidades, no crea otros ambientes, no cambia licencias o límites ni activa la demo. Al terminar ve una confirmación de que administración debe revisar y activar. Los datos enviados por navegador nunca determinan la empresa destinataria de las escrituras.
 
-Administración puede revisar el avance y activar la demo desde su ficha. Para editar los parámetros delegados debe recuperar la responsabilidad en la modalidad; el cambio conserva los datos y revoca inmediatamente la edición del cliente. Tras activar, rechazar o suspender el ambiente, el asistente del cliente deja de estar habilitado.
+Administración puede revisar el avance y activar la demo desde su ficha. Cuando el cliente eligió configurar, administración no puede editar los pasos ni cambiar quién es responsable; puede consultar la información y, al finalizar, revisar y activar. Tras activar, rechazar o suspender el ambiente, el asistente del cliente deja de estar habilitado.
 
 La migración `20261129130928_responsable_configuracion_demo.php` agrega las tablas globales de asignación y actividad; no altera las empresas existentes. Los ambientes anteriores quedan a cargo de administración. La bitácora registra la identidad real del cliente o administrador que guardó cada paso, separando ambas clases de cuenta.
 
 Las pruebas del recorrido completo incluyen delegación, pertenencia de solicitudes, rechazo de accesos ajenos, CSRF, revocación, límites de las acciones del cliente, migración repetida con datos y guardado real desde Chrome en computadora y teléfono.
 
 Al completar el último paso se abre **Validar y activar**. También se puede abrir desde el resumen del ambiente para consultar los pendientes.
+
+La elección de quién configura queda fijada al enviar la solicitud. Al llegar a **Validación**, también quedan bloqueadas la modalidad y todos los pasos para administración y cliente. Se conservan las decisiones y datos existentes; desde esa etapa solo se permite revisar la información y activar la demo. Los POST de cambios se rechazan en el servidor, aunque provengan de formularios antiguos o enlaces directos.
 
 La revisión comprueba solicitud aprobada, cuenta del portal activa, modalidad y pasos revisados, datos de empresa, usuario administrador activo, asignaciones y grupos de su organización, cupos de licencia y permisos de lectura para los módulos contratados. Verifica monedas activas distintas y una tasa disponible para el día de activación. Según los módulos, comprueba almacén y ubicación interna, ubicaciones externas, caja/banco, métodos y términos de pago, y área/mesa activa de restaurante.
 
