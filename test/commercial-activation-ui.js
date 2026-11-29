@@ -7,8 +7,9 @@ const {spawn}=require('node:child_process');
  const chrome=spawn(process.env.NEXO_CHROME||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-gpu','--no-sandbox','--remote-debugging-port=0','--no-first-run','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
  let ws;
  try{
-  const file=path.join(profile,'DevToolsActivePort');for(let i=0;!fs.existsSync(file)&&i<100;i++)await new Promise(r=>setTimeout(r,100));
-  const port=fs.readFileSync(file,'utf8').split('\n')[0],target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
+  const file=path.join(profile,'DevToolsActivePort');let port='';
+  for(let i=0;!port&&i<100;i++){try{port=fs.readFileSync(file,'utf8').split('\n')[0].trim();}catch(error){if(error.code!=='EBUSY'&&error.code!=='ENOENT')throw error;}if(!port)await new Promise(r=>setTimeout(r,100));}
+  if(!port)throw Error('Chrome did not publish its DevTools port.');const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
   ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
   let next=0;const pending=new Map(),errors=[];
   ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);if(pending.has(m.id)){const p=pending.get(m.id);clearTimeout(p.timer);pending.delete(m.id);m.error?p.j(Error(m.error.message)):p.r(m.result);}};
@@ -25,14 +26,14 @@ const {spawn}=require('node:child_process');
   await until('location.pathname.endsWith("/solicitudes-demo.php")&&document.readyState==="complete"');
 
   const id=process.env.NEXO_TEST_REQUEST;
-  await call('Page.navigate',{url:base+'/solicitudes-demo.php?request='+id+'&tab=preparacion&setup_step=final'});await until('document.readyState==="complete"&&!!document.querySelector(".setup-final")');
+  await call('Page.navigate',{url:base+'/solicitudes-demo.php?request='+id+'&tab=configuracion&setup_step=final'});await until('document.readyState==="complete"&&!!document.querySelector(".setup-final")');
   for(const width of [1440,768,390,320]){await size(width,900);await ev('document.fonts.ready');assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'Final review overflow '+width);await shot('demo-final-review-'+width+'.png');}
   await require('./demo-visual-review')({call,ev},'activation-review');
   await ev('document.querySelector("[name=duration_days]").value="9";document.querySelector("[name=confirm_activation]").checked=true;const warning=document.querySelector("[name=accept_warnings]");if(warning)warning.checked=true;document.querySelector(".setup-activation-form").requestSubmit()');
   await until('document.readyState==="complete"&&location.search.includes("activated=1")&&!document.querySelector(".setup-activation-form")');
   for(const width of [1440,390]){await size(width,900);assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true);await shot('demo-final-activated-'+width+'.png');}
   await require('./demo-visual-review')({call,ev},'activation-result');
-  assert.equal(await ev('location.pathname.endsWith("/solicitudes-demo.php")&&location.search.includes("tab=preparacion")'),true,'Activation left the request tab');assert.deepEqual(errors,[]);console.log('PASS: final review at desktop/mobile widths, real browser activation and confirmed result.');
+  assert.equal(await ev('location.pathname.endsWith("/solicitudes-demo.php")&&location.search.includes("tab=configuracion")'),true,'Activation left the request tab');assert.deepEqual(errors,[]);console.log('PASS: final review at desktop/mobile widths, real browser activation and confirmed result.');
  }finally{
   if(ws)ws.close();chrome.kill();await new Promise(r=>chrome.once('exit',r));
   const resolved=path.resolve(profile);if(path.dirname(resolved)!==path.resolve(os.tmpdir())||!path.basename(resolved).startsWith('konta-entry-'))throw Error('Invalid profile cleanup path');fs.rmSync(resolved,{recursive:true,force:true,maxRetries:8,retryDelay:200});

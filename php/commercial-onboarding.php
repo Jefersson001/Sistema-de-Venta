@@ -8,16 +8,14 @@ require_once __DIR__.'/commercial-setup-assignment.php';
 function demoSetupSteps(array $environment): array
 {
     $modules=json_decode($environment['modules_json'],true,512,JSON_THROW_ON_ERROR);
-    $steps=['empresa'=>['name'=>'Empresa','help'=>'Completa la identidad y los datos de contacto del negocio.'],
-        'monedas'=>['name'=>'Monedas y tasa','help'=>'Elige las monedas del negocio. Puedes conservar la tasa BCV disponible o registrar una tasa manual.'],
-        'contactos'=>['name'=>'Contactos','help'=>'Revisa los tipos de contacto, documentos y catálogos disponibles. Los clientes y proveedores reales se registran después en el sistema.']];
-    if(array_intersect($modules,['inventario','ventas','compras','venta_directa','compra_directa','restaurante']))$steps['inventario']=['name'=>'Inventario','help'=>'Agrega almacenes con su ubicación interna y categorías. Se conservarán los registros que ya existan.'];
-    if(array_intersect($modules,['contabilidad','ventas','compras','venta_directa','compra_directa','restaurante']))$steps['tesoreria']=['name'=>'Cajas y bancos','help'=>'Configura las cuentas para cobrar y pagar. Los métodos de pago básicos ya están creados.'];
-    if(array_intersect($modules,['ventas','venta_directa','restaurante']))$steps['ventas']=['name'=>'Ventas','help'=>'Agrega términos de pago e impuestos de venta. Si no aplican impuestos adicionales, puedes continuar sin agregarlos.'];
-    if(array_intersect($modules,['compras','compra_directa']))$steps['compras']=['name'=>'Compras','help'=>'Agrega los impuestos de compra que correspondan. Se utilizan las mismas monedas, cuentas y términos de pago del negocio.'];
-    if(in_array('restaurante',$modules,true))$steps['restaurante']=['name'=>'Restaurante','help'=>'Crea áreas y mesas. Para la carta utiliza las categorías de inventario marcadas para restaurante.'];
-    if(in_array('venta_directa',$modules,true))$steps['venta_directa']=['name'=>'Ventas directas','help'=>'El vendedor necesitará un contacto de tipo Vendedor, su almacén y ubicación interna, y un usuario con los permisos correspondientes. Estos vínculos se asignan por vendedor dentro del sistema; aquí se revisa la base compartida.'];
-    if(in_array('compra_directa',$modules,true))$steps['compra_directa']=['name'=>'Compras directas','help'=>'Las compras directas utilizan los proveedores, almacenes, ubicaciones, monedas y permisos de compras. Revisa que la base del inventario esté preparada.'];
+    $steps=['empresa'=>['name'=>'Empresa'],'monedas'=>['name'=>'Monedas y tasa'],'contactos'=>['name'=>'Contactos']];
+    if(array_intersect($modules,['inventario','ventas','compras','venta_directa','compra_directa','restaurante']))$steps['inventario']=['name'=>'Inventario'];
+    if(array_intersect($modules,['contabilidad','ventas','compras','venta_directa','compra_directa','restaurante']))$steps['tesoreria']=['name'=>'Cajas y bancos'];
+    if(array_intersect($modules,['ventas','venta_directa','restaurante']))$steps['ventas']=['name'=>'Ventas'];
+    if(array_intersect($modules,['compras','compra_directa']))$steps['compras']=['name'=>'Compras'];
+    if(in_array('restaurante',$modules,true))$steps['restaurante']=['name'=>'Restaurante'];
+    if(in_array('venta_directa',$modules,true))$steps['venta_directa']=['name'=>'Ventas directas'];
+    if(in_array('compra_directa',$modules,true))$steps['compra_directa']=['name'=>'Compras directas'];
     $steps['accesos']=['name'=>'Usuarios y accesos','help'=>'Revisa la cuenta inicial, sus empresas y los módulos contratados. Los usuarios adicionales y permisos específicos se administran desde Ajustes. Completar este recorrido no activa la licencia.'];return $steps;
 }
 function demoSetupState(PDO $db,int $request): array

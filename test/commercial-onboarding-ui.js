@@ -7,14 +7,15 @@ const {spawn}=require('node:child_process');
  const chrome=spawn(process.env.NEXO_CHROME||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-gpu','--no-sandbox','--remote-debugging-port=0','--no-first-run','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
  let ws;
  try{
-  const file=path.join(profile,'DevToolsActivePort');for(let i=0;!fs.existsSync(file)&&i<100;i++)await new Promise(r=>setTimeout(r,100));
-  const port=fs.readFileSync(file,'utf8').split('\n')[0],target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
+  const file=path.join(profile,'DevToolsActivePort');let port='';
+  for(let i=0;!port&&i<100;i++){try{port=fs.readFileSync(file,'utf8').split('\n')[0].trim();}catch(error){if(error.code!=='EBUSY'&&error.code!=='ENOENT')throw error;}if(!port)await new Promise(r=>setTimeout(r,100));}
+  if(!port)throw Error('Chrome did not publish its DevTools port.');const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
   ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
   let next=0;const pending=new Map(),errors=[];
   ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);if(pending.has(m.id)){const p=pending.get(m.id);clearTimeout(p.timer);pending.delete(m.id);m.error?p.j(Error(m.error.message)):p.r(m.result);}};
   const call=(method,params={})=>new Promise((r,j)=>{const id=++next,timer=setTimeout(()=>j(Error('CDP timeout '+method)),15000);pending.set(id,{r,j,timer});ws.send(JSON.stringify({id,method,params}));});
   const ev=async expression=>{const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
-  const until=async expression=>{for(let i=0;i<150;i++){try{if(await ev(expression))return;}catch{}await new Promise(r=>setTimeout(r,100));}throw Error('Timeout '+expression+' '+errors.join('; '));};
+  const until=async expression=>{for(let i=0;i<150;i++){try{if(await ev(expression))return;}catch{}await new Promise(r=>setTimeout(r,100));}throw Error('Timeout '+expression+' at '+await ev('location.href')+': '+await ev('document.body.innerText.slice(-1000)')+' '+errors.join('; '));};
   await call('Runtime.enable');await call('Page.enable');
   const size=(width,height)=>call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<600});
   const shot=async name=>{const r=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});fs.writeFileSync(path.join(os.tmpdir(),name),Buffer.from(r.data,'base64'));};
@@ -39,12 +40,16 @@ const {spawn}=require('node:child_process');
   assert.equal(await ev('!!document.querySelector("[name=mode],[name=configured_by],.setup-mode-link")'),false,'Validation can still change setup.');
   await call('Page.navigate',{url:base+'/solicitudes-demo.php?request='+id+'&tab=preparacion'});await until('document.readyState==="complete"&&!!document.querySelector(".request-environment-content")');
   assert.equal(await ev('document.querySelector("[data-request-panel=preparacion]").hidden'),false,'Preparation tab is not selected.');
-  assert.equal(await ev('!!document.querySelector(".request-preparation-action")'),false,'Old preparation button remains above request.');
+  assert.equal(await ev('document.body.textContent.includes("Creación completada")&&!document.querySelector("[data-request-panel=preparacion] .setup-layout")'),true,'Preparation tab did not remain unchanged after creation.');
+  assert.equal(await ev('!!document.querySelector("[data-request-tab=configuracion]")'),true,'Configuration tab was not enabled.');
   await ev('document.querySelector("[data-request-tab=datos]").click();document.querySelector("[data-request-tab=preparacion]").click()');
-  for(const width of [1440,768,390,320]){await size(width,900);assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'Embedded setup overflow '+width);await shot('request-preparation-tab-'+width+'.png');}
-  await call('Page.navigate',{url:base+'/solicitudes-demo.php?request='+id+'&tab=preparacion&setup_step=inventario'});await until('document.readyState==="complete"&&!!document.querySelector(".setup-final")');
-  await call('Page.navigate',{url:base+'/solicitudes-demo.php?request='+id+'&tab=preparacion&setup_step=final'});await until('document.readyState==="complete"&&!!document.querySelector(".setup-final")');
-  assert.equal(await ev('document.querySelector("[data-request-panel=preparacion]").hidden'),false,'Final review is not visible.');
+  for(const width of [1440,768,390,320]){await size(width,900);assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'Preparation overflow '+width);await shot('request-preparation-tab-'+width+'.png');}
+  await call('Page.navigate',{url:base+'/solicitudes-demo.php?request='+id+'&tab=configuracion'});await until('document.readyState==="complete"&&!!document.querySelector(".setup-layout")');
+  assert.equal(await ev('document.querySelector("[data-request-panel=configuracion]").hidden'),false,'Configuration tab is not selected.');
+  for(const width of [1440,768,390,320]){await size(width,900);assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'Embedded setup overflow '+width);await shot('request-configuration-tab-'+width+'.png');}
+  await call('Page.navigate',{url:base+'/solicitudes-demo.php?request='+id+'&tab=configuracion&setup_step=inventario'});await until('document.readyState==="complete"&&!!document.querySelector(".setup-final")');
+  await call('Page.navigate',{url:base+'/solicitudes-demo.php?request='+id+'&tab=configuracion&setup_step=final'});await until('document.readyState==="complete"&&!!document.querySelector(".setup-final")');
+  assert.equal(await ev('document.querySelector("[data-request-panel=configuracion]").hidden'),false,'Final review is not visible.');
   for(const width of [1440,390,320]){await size(width,900);assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'Embedded validation overflow '+width);await shot('request-validation-tab-'+width+'.png');}
   assert.deepEqual(errors,[]);console.log('PASS: validation read-only setup at desktop/mobile sizes, no mode changes, and final review access.');
  }finally{

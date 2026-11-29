@@ -22,7 +22,7 @@ function renderCommercialRequests(): void {
     $db=createDatabaseConnection(true);
     $status=is_string($_GET['status']??null)&&isset(commercialStatuses()[$_GET['status']])?$_GET['status']:'';$search=is_string($_GET['q']??null)?mb_substr(trim($_GET['q']),0,160):'';
     $sort=($_GET['sort']??'')==='oldest'?'oldest':'newest';$attention=($_GET['attention']??'')==='stale'?'stale':'';
-    $requestedPage=max(1,(int)($_GET['page']??1));$tab=($_POST['active_tab']??$_GET['tab']??'datos');if(!is_string($tab)||!in_array($tab,['datos','seguimiento','notas','preparacion'],true))$tab='datos';
+    $requestedPage=max(1,(int)($_GET['page']??1));$tab=($_POST['active_tab']??$_GET['tab']??'datos');if(!is_string($tab)||!in_array($tab,['datos','seguimiento','notas','preparacion','configuracion'],true))$tab='datos';
     $recordRequested=$method==='POST'||isset($_GET['request']);$recordId=filter_var($method==='POST'?($_POST['id']??null):($_GET['request']??null),FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
     if($method==='POST')try{
         if(!authCheckCsrf($_POST['csrf']??null))throw new InvalidArgumentException('Recarga la página antes de guardar.',403);
@@ -46,11 +46,15 @@ function renderCommercialRequests(): void {
         }
     }
     $context=['status'=>$status,'q'=>$search,'page'=>$current,'sort'=>$sort,'attention'=>$attention];$base=authBasePath();$listUrl=$base.'/solicitudes-demo.php?'.http_build_query($context);
-    $environmentPanel=null;
+    $preparationPanel=null;$environmentPanel=null;$hasEnvironment=false;$adminCanConfigure=false;
     if($record&&$record['status']==='approved'){
-        $preparedEnvironment=commercialEnvironment($db,(int)$record['id']);
-        $environmentPanel=$preparedEnvironment?renderDemoSetup(true,(int)$record['id']):renderCommercialPreparation(true,(int)$record['id']);
-    }elseif($tab==='preparacion')$tab='datos';
+        $hasEnvironment=commercialEnvironment($db,(int)$record['id'])!==null;
+        $setupAssignment=$hasEnvironment?demoSetupAssignment($db,(int)$record['id']):null;
+        $adminCanConfigure=$hasEnvironment&&($setupAssignment['configured_by']??'admin')!=='client';
+        if($tab==='configuracion'&&!$adminCanConfigure)$tab='preparacion';
+        $preparationPanel=renderCommercialPreparation(true,(int)$record['id']);
+        if($adminCanConfigure)$environmentPanel=renderDemoSetup(true,(int)$record['id']);
+    }elseif(in_array($tab,['preparacion','configuracion'],true))$tab='datos';
     $unread=$user?commercialChatUnread($db,'admin',(int)$user['id'],array_column($rows,'id')):[];
     $statuses=commercialStatuses();$plans=commercialPlans();$sectors=commercialSectors();$e='authEscape';require dirname(__DIR__).'/html/commercial/requests.php';
 }

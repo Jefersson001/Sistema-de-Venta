@@ -57,7 +57,27 @@ provisionCheck(loadBusinessCompany($db,$originalCompany)===$companyBefore,'Setup
 $license=platformLicense($db,(int)$env['organization_id']);provisionCheck($license['state']==='pending'&&$license['starts_on']===null,'Setup activated license early.');
 [, $pendingState]=authTestRequest($s,'/estado-solicitud-demo.php?side=client&request='.$id,$cookies['client']);provisionCheck(json_decode($pendingState,true)['access']===false,'Completed setup granted access before activation.');
 provisionCheck(array_values(array_filter(json_decode($pendingState,true)['phases'],static fn($p)=>$p['current']))[0]['key']==='validation','Completed setup did not advance to final validation.');
-foreach(array_keys($steps) as $step){[$code,$html]=authTestRequest($s,'/configurar-demo.php?request='.$id.'&step='.$step,$cookies['admin']);provisionCheck($code===200&&str_contains($html,'setup-step-form')&&str_contains($html,'<fieldset disabled>')&&!str_contains($html,'Guardar y continuar'),'Validation step is not read-only: '.$step.' '.$code);}
+    $removedSetupCopy=[
+        'Completa la identidad y los datos de contacto del negocio.',
+        'Elige las monedas del negocio. Puedes conservar la tasa BCV disponible o registrar una tasa manual.',
+        'Revisa los tipos de contacto, documentos y catálogos disponibles. Los clientes y proveedores reales se registran después en el sistema.',
+        'Unidades de la moneda alterna por 1 de la principal. Vacío conserva la tasa disponible.',
+        'Estos catálogos son compartidos por el sistema. El asistente no los modifica para otras empresas. Las direcciones, clientes, proveedores y vendedores de este negocio se registran en su módulo de Contactos.',
+        'Agrega almacenes con su ubicación interna y categorías. Se conservarán los registros que ya existan.',
+        'Configura las cuentas para cobrar y pagar. Los métodos de pago básicos ya están creados.',
+        'Agrega términos de pago e impuestos de venta. Si no aplican impuestos adicionales, puedes continuar sin agregarlos.',
+        'Agrega los impuestos de compra que correspondan. Se utilizan las mismas monedas, cuentas y términos de pago del negocio.',
+        'Crea áreas y mesas. Para la carta utiliza las categorías de inventario marcadas para restaurante.',
+        'El vendedor necesitará un contacto de tipo Vendedor, su almacén y ubicación interna, y un usuario con los permisos correspondientes. Estos vínculos se asignan por vendedor dentro del sistema; aquí se revisa la base compartida.',
+        'Las compras directas utilizan los proveedores, almacenes, ubicaciones, monedas y permisos de compras. Revisa que la base del inventario esté preparada.'
+    ];
+    foreach(array_keys($steps) as $step){
+        [$code,$html]=authTestRequest($s,'/configurar-demo.php?request='.$id.'&step='.$step,$cookies['admin']);
+        provisionCheck($code===200&&str_contains($html,'setup-step-form')&&str_contains($html,'<fieldset disabled>')&&!str_contains($html,'Guardar y continuar'),'Validation step is not read-only: '.$step.' '.$code);
+        foreach($removedSetupCopy as $removedCopy)provisionCheck(!str_contains($html,$removedCopy),'Removed setup copy remains in step '.$step.': '.$removedCopy);
+    }
+    [$summaryCode,$summaryHtml]=authTestRequest($s,'/configurar-demo.php?request='.$id,$cookies['admin']);
+    provisionCheck($summaryCode===200&&!str_contains($summaryHtml,'El asistente conserva los pasos que has completado. Abre el siguiente para continuar.'),'Guided setup summary still shows the removed continuation message.');
 [$code,$html]=authTestRequest($s,'/configurar-demo.php?request='.$id,$cookies['admin']);provisionCheck($code===200&&str_contains($html,'setup-mode-locked')&&!str_contains($html,'name="configured_by"')&&!str_contains($html,'name="mode"')&&!str_contains($html,'Cambiar modalidad'),'Validation overview still allows setup changes.');
 $validationState=demoSetupState($db,$id);
 provisionReject(fn()=>demoSetupSave($db,$id,(int)$validationState['version'],$adminId,'mode',['mode'=>'manual']),'Validación');

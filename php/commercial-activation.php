@@ -5,7 +5,12 @@ require_once __DIR__.'/commercial-onboarding.php';
 function demoActivationRecord(PDO $db,int $request): ?array
 {
     if(!$db->query("SHOW TABLES LIKE 'commercial_demo_activations'")->fetch())return null;
-    $q=$db->prepare('SELECT a.*,u.name AS activated_by_name FROM commercial_demo_activations a LEFT JOIN commercial_admin_accounts u ON u.id=a.activated_by WHERE a.request_id=?');$q->execute([$request]);return $q->fetch()?:null;
+    $q=$db->prepare("SELECT a.*,COALESCE(p.full_name,u.name) AS activated_by_name,
+        IF(a.activated_by_portal_account_id IS NULL,'admin','client') AS activated_by_side
+        FROM commercial_demo_activations a
+        LEFT JOIN commercial_admin_accounts u ON u.id=a.activated_by
+        LEFT JOIN commercial_portal_accounts p ON p.id=a.activated_by_portal_account_id
+        WHERE a.request_id=?");$q->execute([$request]);return $q->fetch()?:null;
 }
 function demoActivationReview(PDO $db,array $env,bool $lock=false): array
 {
@@ -63,15 +68,24 @@ function demoActivationReview(PDO $db,array $env,bool $lock=false): array
     $fingerprint=hash('sha256',json_encode([$data,$state,$license,$usage,$request,$user,$permissions,$assigned,$rate,platformToday()],JSON_THROW_ON_ERROR));
     return ['ready'=>!$blocking,'checks'=>$checks,'blocking'=>$blocking,'warnings'=>$warnings,'fingerprint'=>$fingerprint];
 }
-function demoActivate(PDO $db,int $request,int $admin,array $input): array
+function demoActivate(PDO $db,int $request,int $admin,array $input,?int $portalClient=null): array
 {
     $db->beginTransaction();try{
-        authLockState($db);$q=$db->prepare('SELECT id FROM commercial_admin_accounts WHERE id=? AND active=1 FOR UPDATE');$q->execute([$admin]);if(!$q->fetchColumn())throw new InvalidArgumentException('Administración comercial no autorizada.',403);
-        $q=$db->prepare("SELECT * FROM commercial_demo_requests WHERE id=? AND status='approved' FOR UPDATE");$q->execute([$request]);$r=$q->fetch();if(!$r)throw new InvalidArgumentException('La solicitud debe estar aprobada.',409);
+        authLockState($db);$q=$db->prepare("SELECT * FROM commercial_demo_requests WHERE id=? AND status='approved' FOR UPDATE");$q->execute([$request]);$r=$q->fetch();if(!$r)throw new InvalidArgumentException('La solicitud debe estar aprobada.',409);
+        $assignment=demoSetupAssignment($db,$request);$assignee=$assignment['configured_by']??(in_array($r['setup_preference']??null,['admin','client'],true)?$r['setup_preference']:'admin');
+        if($portalClient===null){
+            $q=$db->prepare('SELECT id FROM commercial_admin_accounts WHERE id=? AND active=1 FOR UPDATE');$q->execute([$admin]);if(!$q->fetchColumn())throw new InvalidArgumentException('Administración comercial no autorizada.',403);
+            if($assignee==='client')throw new InvalidArgumentException('El cliente debe validar y activar su propia demostración.',403);
+        }else{
+            $q=$db->prepare('SELECT id FROM commercial_portal_accounts WHERE id=? AND active=1 FOR UPDATE');$q->execute([$portalClient]);
+            if(!$q->fetchColumn()||(int)$r['portal_account_id']!==$portalClient||$assignee!=='client'||(demoSetupState($db,$request)['mode']??'')!=='guided')
+                throw new InvalidArgumentException('No tienes permiso para activar esta demostración.',403);
+        }
         $env=commercialEnvironment($db,$request);if(!$env)throw new InvalidArgumentException('Primero prepara el ambiente.',409);
         $license=platformLicense($db,(int)$env['organization_id'],true);
         // A repeated POST must never restart or extend a demo, even after renewal/expiry.
         if($existing=demoActivationRecord($db,$request)){$db->commit();return $existing;}
+        if($license['state']!=='pending')throw new InvalidArgumentException('La licencia ya no está pendiente de activación.',409);
         if((int)($input['license_version']??0)!==(int)$license['version'])throw new InvalidArgumentException('La licencia cambió. Revisa nuevamente antes de activar.',409);
         $review=demoActivationReview($db,$env,true);
         if(!$review['ready'])throw new InvalidArgumentException('Hay requisitos pendientes. Corrígelos antes de activar la demo.',409);
@@ -79,10 +93,14 @@ function demoActivate(PDO $db,int $request,int $admin,array $input): array
         if(($input['confirm_activation']??null)!=='1')throw new InvalidArgumentException('Confirma la activación de la demostración.');
         if($review['warnings']&&($input['accept_warnings']??null)!=='1')throw new InvalidArgumentException('Revisa y acepta las advertencias antes de activar.');
         $days=filter_var($input['duration_days']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>3650]]);if($days===false)throw new InvalidArgumentException('Los días de demo deben ser un entero entre 1 y 3650.');
+        if($portalClient!==null&&$days!==(int)$license['duration_days'])throw new InvalidArgumentException('La duración de esta demo fue definida por administración y no se puede cambiar.',403);
         $start=platformToday();$end=(new DateTimeImmutable($start,new DateTimeZone('America/Caracas')))->modify('+'.($days-1).' days')->format('Y-m-d');
         $db->prepare("UPDATE platform_licenses SET state='active',starts_on=?,ends_on=?,duration_days=?,version=version+1 WHERE organization_id=?")->execute([$start,$end,$days,$env['organization_id']]);
-        $db->prepare('INSERT INTO commercial_demo_activations(request_id,organization_id,activated_by,duration_days,starts_on,ends_on,validation_json) VALUES(?,?,?,?,?,?,?)')->execute([$request,$env['organization_id'],$admin,$days,$start,$end,json_encode($review,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
-        $snapshot=platformLicense($db,(int)$env['organization_id']);$snapshot['commercial_admin_id']=$admin;$snapshot['demo_request_id']=$request;
+        $db->prepare('INSERT INTO commercial_demo_activations(request_id,organization_id,activated_by,activated_by_portal_account_id,duration_days,starts_on,ends_on,validation_json) VALUES(?,?,?,?,?,?,?,?)')
+            ->execute([$request,$env['organization_id'],$portalClient===null?$admin:null,$portalClient,$days,$start,$end,json_encode($review,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
+        $snapshot=platformLicense($db,(int)$env['organization_id']);$snapshot['demo_request_id']=$request;
+        if($portalClient===null){$snapshot['activation_actor_side']='admin';$snapshot['commercial_admin_id']=$admin;}
+        else{$snapshot['activation_actor_side']='client';$snapshot['commercial_portal_account_id']=$portalClient;}
         $db->prepare("INSERT INTO platform_license_history(organization_id,actor_id,event,snapshot_json) VALUES(?,NULL,'demo_activated',?)")->execute([$env['organization_id'],json_encode($snapshot,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
         $db->prepare('UPDATE commercial_demo_requests SET version=version+1,updated_at=?,last_admin_activity=? WHERE id=?')->execute([commercialNow(),commercialNow(),$request]);
         $message='Tu demostración está activa desde '.$start.' hasta '.$end.'. Ya puedes acceder al sistema desde esta solicitud con las credenciales que te entregó administración.';

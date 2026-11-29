@@ -7,8 +7,9 @@ const {spawn}=require('node:child_process');
  const chrome=spawn(process.env.NEXO_CHROME||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',['--headless=new','--disable-gpu','--no-sandbox','--remote-debugging-port=0','--no-first-run','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
  let ws;
  try{
-  const file=path.join(profile,'DevToolsActivePort');for(let i=0;!fs.existsSync(file)&&i<100;i++)await new Promise(r=>setTimeout(r,100));
-  const port=fs.readFileSync(file,'utf8').split('\n')[0],target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
+  const file=path.join(profile,'DevToolsActivePort');let port='';
+  for(let i=0;!port&&i<100;i++){try{port=fs.readFileSync(file,'utf8').split('\n')[0].trim();}catch(error){if(error.code!=='EBUSY'&&error.code!=='ENOENT')throw error;}if(!port)await new Promise(r=>setTimeout(r,100));}
+  if(!port)throw Error('Chrome did not publish its DevTools port.');const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
   ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
   let next=0;const pending=new Map(),errors=[];
   ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);if(pending.has(m.id)){const p=pending.get(m.id);clearTimeout(p.timer);pending.delete(m.id);m.error?p.j(Error(m.error.message)):p.r(m.result);}};
@@ -24,6 +25,11 @@ const {spawn}=require('node:child_process');
   await ev('document.querySelector("[name=email]").value='+JSON.stringify(login)+';document.querySelector("[name=password]").value='+JSON.stringify(password)+';document.querySelector("form").requestSubmit()');
   await until('document.readyState==="complete"&&!!document.querySelector(".community-shell")');
   const id=process.env.NEXO_TEST_REQUEST;
+  await call('Page.navigate',{url:base+'/portal-demo.php?request='+id+'&tab=licencia'});await until('document.readyState==="complete"&&!!document.querySelector("[data-request-panel=licencia]")');
+  assert.equal(await ev('document.querySelector("[data-request-panel=licencia]").hidden'),false,'Approved license details are not visible.');
+  assert.equal(await ev('document.querySelector("[data-request-tab=datos]").compareDocumentPosition(document.querySelector("[data-request-tab=licencia]"))&Node.DOCUMENT_POSITION_FOLLOWING'),4,'License preparation tab does not follow request data.');
+  assert.equal(await ev('!!document.querySelector("[data-request-panel=licencia] a,[data-request-panel=licencia] button,[data-request-panel=licencia] form")'),false,'License information tab contains actions.');
+  for(const width of [1440,390]){await size(width,900);assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'License details overflow '+width);await shot('client-license-'+width+'.png');}
   await call('Page.navigate',{url:base+'/portal-demo.php?request='+id+'&tab=preparacion&setup_step=tesoreria'});await until('document.readyState==="complete"&&!!document.querySelector(".setup-step-form")');
   assert.equal(await ev('!!document.querySelector("[name=configured_by],.setup-activation-form,a[href*=modules]")'),false,'Client has administrative controls.');
   for(const width of [1440,768,390,320]){

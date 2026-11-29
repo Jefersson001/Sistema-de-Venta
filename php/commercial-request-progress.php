@@ -24,5 +24,5 @@ function commercialRequestProgress(PDO $db,array $request): array
 function demoSetupPageUrl(int $request,string $step='',bool $inRequest=false,bool $clientSetup=false): string
 {
     if($clientSetup)return authBasePath().'/portal-demo.php?'.http_build_query(['request'=>$request,'tab'=>'preparacion','setup_step'=>$step]);
-    return authBasePath().($inRequest?'/solicitudes-demo.php?'.http_build_query(['request'=>$request,'tab'=>'preparacion','setup_step'=>$step]):'/configurar-demo.php?'.http_build_query(['request'=>$request,'step'=>$step]));
+    return authBasePath().($inRequest?'/solicitudes-demo.php?'.http_build_query(['request'=>$request,'tab'=>'configuracion','setup_step'=>$step]):'/configurar-demo.php?'.http_build_query(['request'=>$request,'step'=>$step]));
 }

@@ -16,13 +16,14 @@ $db->prepare('UPDATE auth_users SET active=0 WHERE id=?')->execute([$env['user_i
 $input=$activationInput();provisionReject(fn()=>demoActivate($db,$id,$adminId,array_replace($input,['duration_days'=>'0'])),'días');
 provisionReject(fn()=>demoActivate($db,$id,$adminId,array_replace($input,['confirm_activation'=>'0'])),'Confirma');
 provisionReject(fn()=>demoActivate($db,$id,$adminId,array_replace($input,['accept_warnings'=>'0'])),'advertencias');
+provisionReject(fn()=>demoActivate($db,$id,0,$input,(int)$account['id']),'No tienes permiso para activar');
 $db->exec('SET @nexo_company_id='.(int)$env['company_id']);
 $db->prepare("INSERT INTO accounting_payment_terms(company_id,name,days) VALUES(?,'Cambio tras revisar',2)")->execute([$env['company_id']]);
 $db->exec('SET @nexo_company_id=1');
 provisionReject(fn()=>demoActivate($db,$id,$adminId,$input),'configuración cambió');
 provisionCheck(platformLicense($db,(int)$env['organization_id'])['state']==='pending','Failed confirmation activated license.');
 [$code,$html]=authTestRequest($s,'/configurar-demo.php?request='.$id.'&step=final',$cookies['admin']);provisionCheck($code===200&&str_contains($html,'Activar demo'),'Final view missing activation form.');
-provisionCheck(authTestRequest($s,'/configurar-demo.php?request='.$id.'&step=final',$cookies['client'],$activationInput()+['action'=>'activate','csrf'=>authTestToken($html)])[0]===303,'Client can activate.');
+provisionCheck(authTestRequest($s,'/configurar-demo-cliente.php?request='.$id.'&step=final',$cookies['client'],$activationInput()+['action'=>'activate','csrf'=>authTestToken($html)])[0]===403,'Client can activate an admin-owned environment.');
 provisionCheck(authTestRequest($s,'/configurar-demo.php?request='.$id.'&step=final',$cookies['admin'],$activationInput()+['action'=>'activate','csrf'=>'bad'])[0]===403,'Activation missing CSRF.');
 $db->exec("CREATE TRIGGER activation_qa_fail BEFORE INSERT ON commercial_demo_activations FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='QA activation rollback'");
 try{demoActivate($db,$id,$adminId,$activationInput());throw new RuntimeException('Missing forced activation failure.');}catch(PDOException $e){provisionCheck(str_contains($e->getMessage(),'QA activation rollback'),'Unexpected activation failure.');}finally{$db->exec('DROP TRIGGER activation_qa_fail');}

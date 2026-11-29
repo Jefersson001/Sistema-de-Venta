@@ -14,6 +14,7 @@ function renderCommercialPreparation(bool $inline=false,?int $requestId=null): ?
     if(!$request)authStop(404,'Solicitud no disponible.');
     if($request['status']!=='approved')authStop(409,'Primero debes aprobar la solicitud.',false,authBasePath().'/solicitudes-demo.php?request='.$id);
     $environment=commercialEnvironment($db,$id);
+    $setupAssignment=$environment?demoSetupAssignment($db,$id):null;
     $input=['organization_name'=>mb_substr($request['business_name'],0,160),'company_name'=>mb_substr($request['business_name'],0,160),
         'user_name'=>$request['full_name'],'login'=>mb_strlen($request['email'])<=120?$request['email']:'demo.'.$id,
         'duration_days'=>'15','company_limit'=>(string)max(1,(int)$request['company_count']),
