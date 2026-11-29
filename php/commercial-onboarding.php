@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/commercial-provisioning.php';
 require_once __DIR__.'/inventory-repository.php';
 require_once __DIR__.'/tax-repository.php';
+require_once __DIR__.'/commercial-setup-assignment.php';
 
 function demoSetupSteps(array $environment): array
 {
@@ -102,17 +103,35 @@ function demoSetupApply(PDO $db,array $env,string $step,array $input,bool $revie
     if($step==='accesos'){$u=loadAuthUser($db,(int)$env['user_id']);if(!$u||!$u['active']||(int)$u['organization_id']!==(int)$env['organization_id'])throw new InvalidArgumentException('Revisa el usuario inicial y sus accesos antes de continuar.');}
     return ['record_ids'=>$ids,'review_only'=>$reviewOnly];
 }
-function demoSetupSave(PDO $db,int $request,int $version,int $admin,string $action,array $input): array
+function demoSetupSave(PDO $db,int $request,int $version,int $admin,string $action,array $input,?int $portalClient=null): array
 {
     $context=$db->query('SELECT @nexo_company_id AS company_id,@nexo_actor_id AS actor_id')->fetch();$db->beginTransaction();
     try{
-        authLockState($db);$q=$db->prepare('SELECT id FROM commercial_admin_accounts WHERE id=? AND active=1 FOR UPDATE');$q->execute([$admin]);if(!$q->fetchColumn())throw new InvalidArgumentException('Administración comercial no autorizada.',403);
+        authLockState($db);
+        if($portalClient!==null){
+            if($action!=='step'||!demoClientSetupAllowed($db,$request,$portalClient,true))throw new InvalidArgumentException('No tienes permiso para configurar este ambiente.',403);
+            // Legacy progress columns retain the delegating administrator. The activity log records the actual portal actor.
+            $admin=(int)demoSetupAssignment($db,$request)['assigned_by'];
+        }else{
+            $q=$db->prepare('SELECT id FROM commercial_admin_accounts WHERE id=? AND active=1 FOR UPDATE');$q->execute([$admin]);if(!$q->fetchColumn())throw new InvalidArgumentException('Administración comercial no autorizada.',403);
+        }
         $q=$db->prepare("SELECT id FROM commercial_demo_requests WHERE id=? AND status='approved' FOR UPDATE");$q->execute([$request]);if(!$q->fetchColumn())throw new InvalidArgumentException('La solicitud debe estar aprobada.',409);
         $env=commercialEnvironment($db,$request);if(!$env)throw new InvalidArgumentException('Primero crea el ambiente.',409);
         $l=platformLicense($db,(int)$env['organization_id'],true);if($l['state']!=='pending')throw new InvalidArgumentException('La licencia ya fue activada o suspendida. Modifica sus parámetros desde el sistema.',409);
         $state=demoSetupState($db,$request);if((int)$state['version']!==$version)throw new InvalidArgumentException('La configuración cambió en otra ventana. Recarga antes de guardar.',409);
-        if($action==='mode'){$mode=$input['mode']??'';if(!in_array($mode,['manual','guided'],true))throw new InvalidArgumentException('Selecciona configuración manual o asistida.');}
+        if($action==='mode'){
+            $mode=$input['mode']??'';if(!in_array($mode,['manual','guided'],true))throw new InvalidArgumentException('Selecciona configuración manual o asistida.');
+            $assignee=$input['configured_by']??(demoSetupAssignment($db,$request)['configured_by']??'admin');
+            if(!in_array($assignee,['admin','client'],true))throw new InvalidArgumentException('Selecciona quién configurará el ambiente.');
+            if($assignee==='client'){
+                $q=$db->prepare('SELECT p.id FROM commercial_demo_requests r JOIN commercial_portal_accounts p ON p.id=r.portal_account_id WHERE r.id=? AND p.active=1');$q->execute([$request]);
+                if(!$q->fetchColumn())throw new InvalidArgumentException('La solicitud necesita una cuenta de cliente activa.');
+                $mode='guided';
+            }
+            $db->prepare('INSERT INTO commercial_demo_setup_assignment(request_id,configured_by,assigned_by) VALUES(?,?,?) ON DUPLICATE KEY UPDATE configured_by=VALUES(configured_by),assigned_by=VALUES(assigned_by)')->execute([$request,$assignee,$admin]);
+        }
         elseif($action==='step'){
+            if($portalClient===null&&(demoSetupAssignment($db,$request)['configured_by']??'admin')==='client')throw new InvalidArgumentException('La configuración está a cargo del cliente. Cambia el responsable para editarla.',403);
             $mode=$state['mode'];if(!in_array($mode,['manual','guided'],true))throw new InvalidArgumentException('Elige primero el modo de configuración.');
             $step=$input['step']??'';$steps=demoSetupSteps($env);if(!is_string($step)||!isset($steps[$step]))throw new InvalidArgumentException('Paso no disponible para esta licencia.',403);
             foreach(array_keys($steps) as $key){if($key===$step)break;if(!isset($state['steps'][$key]))throw new InvalidArgumentException('Completa primero los pasos anteriores.',409);}
@@ -121,6 +140,7 @@ function demoSetupSave(PDO $db,int $request,int $version,int $admin,string $acti
             $db->prepare('INSERT INTO commercial_demo_setup_steps(request_id,step_key,summary_json,updated_by) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE summary_json=VALUES(summary_json),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP')->execute([$request,$step,json_encode($summary,JSON_THROW_ON_ERROR),$admin]);
         }else throw new InvalidArgumentException('Acción no disponible.');
         $db->prepare('INSERT INTO commercial_demo_setup(request_id,mode,version,updated_by) VALUES(?,?,1,?) ON DUPLICATE KEY UPDATE mode=VALUES(mode),version=version+1,updated_by=VALUES(updated_by)')->execute([$request,$mode,$admin]);
+        $db->prepare('INSERT INTO commercial_demo_setup_activity(request_id,actor_side,actor_id,action_key,step_key) VALUES(?,?,?,?,?)')->execute([$request,$portalClient===null?'admin':'client',$portalClient??$admin,$action,$action==='step'?$step:null]);
         $result=demoSetupState($db,$request);$db->commit();return $result;
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
     finally{$db->exec('SET @nexo_company_id='.($context['company_id']===null?'NULL':(int)$context['company_id']).', @nexo_actor_id='.($context['actor_id']===null?'NULL':(int)$context['actor_id']));}

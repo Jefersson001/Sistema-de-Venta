@@ -4,12 +4,13 @@ require_once __DIR__.'/commercial-portal-auth.php';
 require_once __DIR__.'/ui-icons.php';
 require_once __DIR__.'/commercial-chat.php';
 require_once __DIR__.'/commercial-account-services.php';
+require_once __DIR__.'/commercial-onboarding-controller.php';
 
 function renderCommercialPortal(): void {
     authStartSession();authPrivacyHeaders();$unread=[];$errors=[];$input=[];$user=null;$rows=[];$events=[];$pages=1;$current=1;
     $counts=array_fill_keys(array_keys(commercialStatuses()),0);$total=0;$canRequest=false;$blockedRequest=null;$hasApprovedDemo=false;
     $requestDetail=null;$detailEvents=[];$detailRequested=isset($_GET['request'])&&($_GET['section']??'')!=='cuenta';
-    $detailTab=($_GET['tab']??'')==='seguimiento'?'seguimiento':'datos';
+    $detailTab=in_array($_GET['tab']??'',['seguimiento','preparacion'],true)?$_GET['tab']:'datos';$clientEnvironmentPanel=null;
     $status=is_string($_GET['status']??null)&&isset(commercialStatuses()[$_GET['status']])?$_GET['status']:'';
     $view=is_string($_GET['view']??null)&&in_array($_GET['view'],['login','registro','cuenta'],true)?$_GET['view']:'';
     $plan=is_string($_GET['plan']??null)&&isset(commercialPlans()[$_GET['plan']])?$_GET['plan']:($_SESSION['portal_plan']??'undecided');$_SESSION['portal_plan']=$plan;
@@ -71,6 +72,8 @@ function renderCommercialPortal(): void {
         }
         $unread=commercialChatUnread($db,'client',(int)$user['id'],array_column($rows,'id'));
     }catch(Throwable $e){error_log('Seguimiento comercial: '.$e->getMessage());http_response_code(503);$errors[]='No pudimos cargar el seguimiento. Inténtalo más tarde.';}
+    if($user&&$requestDetail&&$requestDetail['status']==='approved'&&commercialEnvironment($db,(int)$requestDetail['id'])&&demoClientSetupAllowed($db,(int)$requestDetail['id'],(int)$user['id']))$clientEnvironmentPanel=renderDemoSetup(true,(int)$requestDetail['id'],true);
+    if(!$clientEnvironmentPanel&&$detailTab==='preparacion')$detailTab='datos';
     $plans=commercialPlans();$sectors=commercialSectors();$statuses=commercialStatuses();$e='authEscape';$base=authBasePath();
     require dirname(__DIR__).'/html/commercial/portal.php';
 }

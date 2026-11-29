@@ -1,5 +1,10 @@
 (() => {
     'use strict';
+    const owner=document.querySelector('[name=configured_by]');
+    if(owner){
+        const applyOwner=()=>{const form=owner.closest('form'),manual=form.querySelector('[name=mode][value=manual]'),guided=form.querySelector('[name=mode][value=guided]');if(owner.value==='client'&&guided)guided.checked=true;if(manual)manual.disabled=owner.disabled||owner.value==='client';};
+        owner.addEventListener('change',applyOwner);applyOwner();
+    }
     document.querySelector('[data-setup-step-picker]')?.addEventListener('change',event=>{location.href=event.target.value;});
     document.querySelectorAll('[data-setup-lines]').forEach(section => {
         let counter=section.querySelectorAll('.setup-line').length;

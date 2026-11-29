@@ -21,7 +21,8 @@ function commercialRequestProgress(PDO $db,array $request): array
     $phases=[];foreach($labels as $key=>$label)$phases[]=['key'=>$key,'label'=>$label,'current'=>$current===$key,'recorded'=>in_array($key,$seen,true)||($key==='active'&&$current==='active')];
     return $phases;
 }
-function demoSetupPageUrl(int $request,string $step='',bool $inRequest=false): string
+function demoSetupPageUrl(int $request,string $step='',bool $inRequest=false,bool $clientSetup=false): string
 {
+    if($clientSetup)return authBasePath().'/portal-demo.php?'.http_build_query(['request'=>$request,'tab'=>'preparacion','setup_step'=>$step]);
     return authBasePath().($inRequest?'/solicitudes-demo.php?'.http_build_query(['request'=>$request,'tab'=>'preparacion','setup_step'=>$step]):'/configurar-demo.php?'.http_build_query(['request'=>$request,'step'=>$step]));
 }

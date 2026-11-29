@@ -14,6 +14,10 @@ function commercialValidateDemo(array $input): array {
     if(!preg_match('/^\+?[0-9() .-]+$/D',$data['phone'])||!preg_match('/^[0-9]{7,15}$/D',preg_replace('/\D/','',$data['phone'])))throw new InvalidArgumentException('Escribe un teléfono válido, con su código de país si corresponde.');
     $choices=['sector'=>array_keys(commercialSectors()),'company_count'=>['1','2','3','4','5+'],'user_count'=>['1-3','4-6','7-12','13-25','26+'],'plan_key'=>array_merge(['undecided'],array_keys(commercialPlans())),'contact_method'=>['whatsapp','phone','email']];
     foreach($choices as $field=>$options){$value=$input[$field]??'';if(!is_string($value)||!in_array($value,$options,true))throw new InvalidArgumentException('Selecciona el tipo de negocio, las empresas, los usuarios, el plan y el medio de contacto.');$data[$field]=$value;}
+    if(array_key_exists('setup_preference',$input)){
+        if(!is_string($input['setup_preference'])||!isset(commercialSetupPreferences()[$input['setup_preference']]))throw new InvalidArgumentException('Selecciona cómo prefieres preparar el ambiente.');
+        $data['setup_preference']=$input['setup_preference'];
+    }
     if(($input['consent']??null)!=='1')throw new InvalidArgumentException('Autoriza que te contactemos para coordinar la demostración.');
     return $data;
 }

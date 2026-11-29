@@ -1,0 +1,41 @@
+<?php
+declare(strict_types=1);
+
+echo "RUN delegated client setup, ownership, revocation and restricted capabilities\n";
+$delegationMigration=require dirname(__DIR__).'/php/migrations/versioned/20261129130928_responsable_configuracion_demo.php';$delegationMigration($db);
+$state=demoSetupState($db,$id);
+provisionCheck(!demoClientSetupAllowed($db,$id,$accountId),'Client can configure without assignment.');
+provisionCheck(authTestRequest($s,'/configurar-demo-cliente.php?request='.$id,$cookies['client'])[0]===403,'Client endpoint does not require assignment.');
+demoSetupSave($db,$id,(int)$state['version'],$adminId,'mode',['mode'=>'guided','configured_by'=>'client']);
+provisionCheck(demoClientSetupAllowed($db,$id,$accountId),'Delegated owner cannot configure.');
+provisionReject(fn()=>demoSetupSave($db,$id,(int)demoSetupState($db,$id)['version'],$adminId,'step',['step'=>'accesos','reviewed'=>'1']),'cargo del cliente');
+provisionCheck(!demoClientSetupAllowed($db,$id,$accountId+999),'Another client can configure.');
+$foreignClient=commercialPortalRegister($db,array_replace($registration,['email'=>'setup.foreign@example.test']),'setup-foreign');$cookies['foreignsetup']=tempnam(sys_get_temp_dir(),'provision-qa-');
+[, $foreignLogin]=authTestRequest($s,'/portal-demo.php',$cookies['foreignsetup']);authTestRequest($s,'/portal-demo.php',$cookies['foreignsetup'],['csrf'=>authTestToken($foreignLogin),'action'=>'login','email'=>'setup.foreign@example.test','password'=>$password]);
+provisionCheck(authTestRequest($s,'/configurar-demo-cliente.php?request='.$id,$cookies['foreignsetup'])[0]===403,'Foreign portal account opened delegated setup.');
+provisionCheck(authTestRequest($s,'/portal-demo.php?request='.$id.'&tab=preparacion',$cookies['foreignsetup'])[0]===404,'Foreign portal account opened another request.');
+provisionReject(fn()=>demoSetupSave($db,$id,(int)demoSetupState($db,$id)['version'],0,'step',['step'=>'accesos','reviewed'=>'1'],$accountId+999),'permiso');
+provisionReject(fn()=>demoSetupSave($db,$id,(int)demoSetupState($db,$id)['version'],0,'mode',['mode'=>'manual'],$accountId),'permiso');
+[$code,$html]=authTestRequest($s,'/portal-demo.php?request='.$id.'&tab=preparacion&setup_step=tesoreria',$cookies['client']);
+provisionCheck($code===200&&str_contains($html,'data-request-tab="preparacion"')&&str_contains($html,'setup-step-form'),'Client setup is not embedded in request.');
+provisionCheck(!str_contains($html,'name="configured_by"')&&!str_contains($html,'name="duration_days"')&&!str_contains($html,'/modules/ajustes/'),'Client sees administrative controls.');
+$csrf=authTestToken($html);$clientVersion=(int)demoSetupState($db,$id)['version'];$clientPost=['csrf'=>$csrf,'action'=>'step','version'=>$clientVersion,'step'=>'tesoreria','company_id'=>$originalCompany,'accounts'=>[['name'=>'Banco agregado por cliente','account_type'=>'bank','currency_code'=>'USD']]];
+provisionCheck(authTestRequest($s,'/configurar-demo-cliente.php?request='.$id.'&step=tesoreria',$cookies['client'],array_replace($clientPost,['csrf'=>'bad']))[0]===403,'Client save does not require CSRF.');
+$response=authTestRequest($s,'/configurar-demo-cliente.php?request='.$id.'&step=tesoreria',$cookies['client'],$clientPost);
+provisionCheck($response[0]===303&&str_contains($response[2],'portal-demo.php?request='.$id.'&tab=preparacion'),'Client save left its request.');
+$q=$db->query("SELECT company_id FROM accounting_payment_accounts WHERE name='Banco agregado por cliente'");provisionCheck((int)$q->fetchColumn()===(int)$env['company_id'],'Client changed another company.');
+$activity=$db->query("SELECT * FROM commercial_demo_setup_activity WHERE request_id=$id ORDER BY id DESC LIMIT 1")->fetch();provisionCheck($activity['actor_side']==='client'&&(int)$activity['actor_id']===$accountId,'Client write not attributed to portal account.');
+[$code,$html]=authTestRequest($s,'/portal-demo.php?request='.$id.'&tab=preparacion&setup_step=final',$cookies['client']);provisionCheck($code===200&&str_contains($html,'Administración revisará')&&!str_contains($html,'setup-activation-form'),'Client final review enables activation.');
+authTestRequest($s,'/configurar-demo-cliente.php?request='.$id,$cookies['client'],['csrf'=>$csrf,'action'=>'activate']);
+provisionCheck(platformLicense($db,(int)$env['organization_id'])['state']==='pending','Client activated license.');
+$clientBrowserEnv=getenv();$clientBrowserEnv['NEXO_TEST_BASE_URL']=$s['url'];$clientBrowserEnv['NEXO_TEST_LOGIN']='demo@example.test';$clientBrowserEnv['NEXO_TEST_PASSWORD']=$password;$clientBrowserEnv['NEXO_TEST_REQUEST']=(string)$id;
+$clientBrowser=proc_open(['node',__DIR__.'/commercial-client-setup-ui.js'],[0=>['pipe','r'],1=>STDOUT,2=>STDERR],$clientPipes,dirname(__DIR__),$clientBrowserEnv,['bypass_shell'=>true,'create_new_console'=>false]);fclose($clientPipes[0]);provisionCheck(proc_close($clientBrowser)===0,'Client setup browser review failed.');
+// Re-running the migration must preserve a populated assignment, progress and attribution.
+$beforeAssignment=demoSetupAssignment($db,$id);$beforeActivity=(int)$db->query('SELECT COUNT(*) FROM commercial_demo_setup_activity')->fetchColumn();$delegationMigration($db);$delegationMigration($db);
+provisionCheck(demoSetupAssignment($db,$id)===$beforeAssignment&&(int)$db->query('SELECT COUNT(*) FROM commercial_demo_setup_activity')->fetchColumn()===$beforeActivity,'Repeat migration lost delegation data.');
+demoSetupSave($db,$id,(int)demoSetupState($db,$id)['version'],$adminId,'mode',['mode'=>'guided','configured_by'=>'admin']);
+provisionCheck(!demoClientSetupAllowed($db,$id,$accountId),'Revocation did not remove client permission.');
+provisionReject(fn()=>demoSetupSave($db,$id,(int)demoSetupState($db,$id)['version'],0,'step',['step'=>'accesos','reviewed'=>'1'],$accountId),'permiso');
+[$code,$html]=authTestRequest($s,'/portal-demo.php?request='.$id,$cookies['client']);provisionCheck($code===200&&!str_contains($html,'data-request-tab="preparacion"'),'Revoked wizard is still visible.');
+provisionCheck(count(demoSetupState($db,$id)['steps'])===count($steps),'Changing responsibility erased progress.');
+echo "PASS: client ownership, scoped catalogs, CSRF, no client activation, audited writes, resumption, revocation and repeat migration\n";
