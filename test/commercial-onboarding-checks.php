@@ -61,3 +61,4 @@ $db->prepare("UPDATE platform_licenses SET state='pending' WHERE organization_id
 $browserEnv=getenv();$browserEnv['NEXO_TEST_BASE_URL']=$s['url'];$browserEnv['NEXO_TEST_LOGIN']='commercial@example.test';$browserEnv['NEXO_TEST_PASSWORD']=$password;$browserEnv['NEXO_TEST_REQUEST']=(string)$id;
 $p=proc_open(['node',__DIR__.'/commercial-onboarding-ui.js'],[0=>['pipe','r'],1=>STDOUT,2=>STDERR],$pipes,dirname(__DIR__),$browserEnv,['bypass_shell'=>true,'create_new_console'=>false]);fclose($pipes[0]);provisionCheck(proc_close($p)===0,'Onboarding browser review failed.');
 echo "PASS: manual/guided modes, module steps, catalog writes, ordering, resumption, optimistic concurrency, rollback, repeat saves, tenant isolation and pending activation\n";
+if(in_array('--activation',$argv,true))require __DIR__.'/commercial-activation-checks.php';

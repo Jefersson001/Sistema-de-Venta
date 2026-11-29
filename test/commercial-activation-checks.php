@@ -1,0 +1,45 @@
+<?php
+declare(strict_types=1);
+require_once dirname(__DIR__).'/php/commercial-activation.php';
+require_once dirname(__DIR__).'/php/commercial-chat.php';
+$activationMigration=require dirname(__DIR__).'/php/migrations/versioned/20261129013125_activacion_final_demo.php';$activationMigration($db);$activationMigration($db);
+echo "RUN final activation review, failed requirements, outdated snapshot and confirmation\n";
+$env=commercialEnvironment($db,$id);$review=demoActivationReview($db,$env);
+provisionCheck($review['ready'],'Unexpected blocked activation: '.json_encode($review['blocking'],JSON_UNESCAPED_UNICODE));
+provisionCheck((bool)$review['warnings'],'Direct-sale setup warning missing.');
+$activationInput=static function()use($db,$env,$id):array {return ['duration_days'=>'9','confirm_activation'=>'1','accept_warnings'=>'1','license_version'=>platformLicense($db,(int)$env['organization_id'])['version'],'fingerprint'=>demoActivationReview($db,commercialEnvironment($db,$id))['fingerprint']];};
+$q=$db->prepare('DELETE FROM commercial_demo_setup_steps WHERE request_id=? AND step_key=?');$q->execute([$id,'accesos']);
+provisionCheck(!demoActivationReview($db,$env)['ready'],'Incomplete progress passed final validation.');
+provisionReject(fn()=>demoActivate($db,$id,$adminId,$activationInput()),'pendientes');
+$db->prepare("INSERT INTO commercial_demo_setup_steps(request_id,step_key,summary_json,updated_by) VALUES(?,'accesos','{}',?)")->execute([$id,$adminId]);
+$db->prepare('UPDATE auth_users SET active=0 WHERE id=?')->execute([$env['user_id']]);provisionCheck(!demoActivationReview($db,$env)['ready'],'Inactive ERP user passed review.');$db->prepare('UPDATE auth_users SET active=1 WHERE id=?')->execute([$env['user_id']]);
+$input=$activationInput();provisionReject(fn()=>demoActivate($db,$id,$adminId,array_replace($input,['duration_days'=>'0'])),'días');
+provisionReject(fn()=>demoActivate($db,$id,$adminId,array_replace($input,['confirm_activation'=>'0'])),'Confirma');
+provisionReject(fn()=>demoActivate($db,$id,$adminId,array_replace($input,['accept_warnings'=>'0'])),'advertencias');
+$db->exec('SET @nexo_company_id='.(int)$env['company_id']);
+$db->prepare("INSERT INTO accounting_payment_terms(company_id,name,days) VALUES(?,'Cambio tras revisar',2)")->execute([$env['company_id']]);
+$db->exec('SET @nexo_company_id=1');
+provisionReject(fn()=>demoActivate($db,$id,$adminId,$input),'configuración cambió');
+provisionCheck(platformLicense($db,(int)$env['organization_id'])['state']==='pending','Failed confirmation activated license.');
+[$code,$html]=authTestRequest($s,'/configurar-demo.php?request='.$id.'&step=final',$cookies['admin']);provisionCheck($code===200&&str_contains($html,'Activar demo'),'Final view missing activation form.');
+provisionCheck(authTestRequest($s,'/configurar-demo.php?request='.$id.'&step=final',$cookies['client'],$activationInput()+['action'=>'activate','csrf'=>authTestToken($html)])[0]===303,'Client can activate.');
+provisionCheck(authTestRequest($s,'/configurar-demo.php?request='.$id.'&step=final',$cookies['admin'],$activationInput()+['action'=>'activate','csrf'=>'bad'])[0]===403,'Activation missing CSRF.');
+$db->exec("CREATE TRIGGER activation_qa_fail BEFORE INSERT ON commercial_demo_activations FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='QA activation rollback'");
+try{demoActivate($db,$id,$adminId,$activationInput());throw new RuntimeException('Missing forced activation failure.');}catch(PDOException $e){provisionCheck(str_contains($e->getMessage(),'QA activation rollback'),'Unexpected activation failure.');}finally{$db->exec('DROP TRIGGER activation_qa_fail');}
+provisionCheck(platformLicense($db,(int)$env['organization_id'])['state']==='pending'&&!demoActivationRecord($db,$id),'Activation failure left partial state.');
+$activationBrowserEnv=$browserEnv;
+$p=proc_open(['node',__DIR__.'/commercial-activation-ui.js'],[0=>['pipe','r'],1=>STDOUT,2=>STDERR],$pipes,dirname(__DIR__),$activationBrowserEnv,['bypass_shell'=>true,'create_new_console'=>false]);fclose($pipes[0]);provisionCheck(proc_close($p)===0,'Final activation browser failed.');
+$activated=demoActivationRecord($db,$id);provisionCheck($activated!==null,'No activation audit.');
+$expectedEnd=(new DateTimeImmutable(platformToday()))->modify('+8 days')->format('Y-m-d');
+provisionCheck($activated['starts_on']===platformToday()&&$activated['ends_on']===$expectedEnd,'Wrong inclusive demo dates.');
+$licenseAfter=platformLicense($db,(int)$env['organization_id']);
+demoActivate($db,$id,$adminId,array_replace($activationInput(),['duration_days'=>'90']));provisionCheck(platformLicense($db,(int)$env['organization_id'])===$licenseAfter,'Repeated activation extended/reset license.');
+$activationMigration($db);provisionCheck(demoActivationRecord($db,$id)===$activated,'Migration lost activation.');
+[, $live]=authTestRequest($s,'/estado-solicitud-demo.php?side=client&request='.$id,$cookies['client']);provisionCheck(json_decode($live,true)['access']===true,'Activation did not enable live portal access.');
+[, $portalHtml]=authTestRequest($s,'/portal-demo.php?request='.$id,$cookies['client']);provisionCheck(str_contains($portalHtml,'data-system-access'),'Activated request has no client login button.');
+$notices=commercialChatNotifications($db,'client',(int)$account['id']);$activationNotices=array_filter($notices['items'],static fn($item)=>$item['request_id']===$id&&str_contains($item['preview'],'está activa'));provisionCheck((bool)$activationNotices,'Activation notice missing from portal bell.');
+$db->prepare("UPDATE platform_licenses SET ends_on='2020-01-01' WHERE organization_id=?")->execute([$env['organization_id']]);
+[, $live]=authTestRequest($s,'/estado-solicitud-demo.php?side=client&request='.$id,$cookies['client']);provisionCheck(json_decode($live,true)['access']===false,'Expiry did not hide portal access.');
+[, $loginPage]=authTestRequest($s,'/login.php',$cookies['erpclient']);[$loginCode,$loginPage]=authTestRequest($s,'/login.php',$cookies['erpclient'],['csrf'=>authTestToken($loginPage),'login'=>'demo.admin','password'=>$password]);provisionCheck($loginCode===403&&str_contains($loginPage,'venció'),'Expired demo logged in.');
+// The surrounding provisioning test renews through the owner service and rechecks ERP login.
+echo "PASS: final review, activation authorization, confirmations, stale data, rollback, inclusive dates, repeated activation, portal access and expiry; renewal verified next\n";

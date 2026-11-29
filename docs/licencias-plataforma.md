@@ -1,6 +1,6 @@
 # Organizaciones y licencias — primera entrega
 
-Implementación local de las fases 1–7: organizaciones, contratos, controles de acceso, preparación automática desde una solicitud aprobada y configuración manual/asistida. La validación final y la activación integrada del recorrido corresponden a la fase 8.
+Implementación local de las fases 1–8: organizaciones, contratos, controles de acceso, preparación automática desde una solicitud aprobada, configuración manual/asistida, validación final y activación integrada.
 
 ## Uso
 
@@ -92,7 +92,7 @@ Los formularios agregan registros. No borran ni cambian silenciosamente catálog
 
 Solo un administrador comercial activo, sobre una solicitud aprobada con ambiente creado y licencia todavía pendiente, puede guardar el recorrido. La empresa de destino siempre se obtiene del vínculo de la solicitud, nunca de un ID enviado por el navegador. Las claves foráneas y las comprobaciones usan el contexto explícito de esa empresa. Las dos nuevas tablas `commercial_demo_setup` y `commercial_demo_setup_steps` son metadatos globales del proceso comercial, fuera del catálogo de tablas operativas empresariales. Migración: `20261128211223_asistente_configuracion_demo.php`.
 
-Completar los pasos **no significa que la demo esté activada o que se haya ejecutado la validación final de la fase 8**. La licencia conserva su estado pendiente y no empieza a consumir días. Si alguien la activa o suspende desde el ERP, el asistente pasa a consulta para proteger la configuración de una empresa ya operativa.
+Completar los pasos **no activa por sí solo la demo**. La licencia conserva su estado pendiente hasta confirmar la activación en la validación final. Si alguien la activa o suspende desde el ERP, el asistente pasa a consulta para proteger la configuración de una empresa ya operativa.
 
 Prueba adicional en una base aislada, con navegador:
 
@@ -101,3 +101,27 @@ C:\xampp\php\php.exe test/commercial-provisioning.php --onboarding
 ```
 
 Cubre ambos modos, pasos según licencia, orden, pausa y reanudación, catálogos creados, tasa manual, conflictos, rollback tras una línea inválida, reutilización sin duplicados, separación de empresas, restricción tras activación, migración repetida, todas las vistas a 1440/768/390/320 píxeles, líneas dinámicas y guardado real desde Chrome.
+
+## Validación y activación final (fase 8)
+
+Al completar el último paso se abre **Validar y activar**. También se puede abrir desde el resumen del ambiente para consultar los pendientes.
+
+La revisión comprueba solicitud aprobada, cuenta del portal activa, modalidad y pasos revisados, datos de empresa, usuario administrador activo, asignaciones y grupos de su organización, cupos de licencia y permisos de lectura para los módulos contratados. Verifica monedas activas distintas y una tasa disponible para el día de activación. Según los módulos, comprueba almacén y ubicación interna, ubicaciones externas, caja/banco, métodos y términos de pago, y área/mesa activa de restaurante.
+
+Los pendientes obligatorios bloquean la activación. Se muestran enlaces al paso correspondiente; algunos problemas de permisos, licencias o accesos se corrigen con la cuenta de dueño en el ERP. La revisión de categorías y el recordatorio para configurar vendedores son advertencias: se pueden aceptar para activar, ya que el cliente puede completar esos datos dentro de su empresa antes de operar. Esta revisión no crea ventas, productos, existencias ni usuarios vendedores ficticios.
+
+Cuando todo lo obligatorio está listo, administración confirma los días de demostración, acepta las advertencias y marca la confirmación de activación. La fecha inicial es el día de confirmación en America/Caracas; la final es inicio + días − 1, incluyendo todo el último día. El formulario admite de 1 a 3650 días. La licencia pasa a activa sin cambiar límites ni módulos.
+
+El servidor vuelve a revisar los datos al confirmar, bloquea las filas de configuración durante la transacción y compara la instantánea con la vista revisada. Si hubo cambios se pide actualizar la revisión; no basta con manipular el botón ni la confirmación en el navegador. Un reenvío o segunda activación devuelve el registro existente y no amplía ni reinicia la vigencia.
+
+La nueva tabla global `commercial_demo_activations` conserva una activación por solicitud, responsable comercial, duración, fechas e instantánea de validación. No pertenece al catálogo de tablas operativas de una empresa. La operación también registra el evento en el historial de licencia y en la conversación de la solicitud. Si existe correo del portal habilitado, encola un aviso sin contraseñas; la campanita y conversación mantienen sus mecanismos existentes. Migración: `20261129013125_activacion_final_demo.php`.
+
+El botón de acceso del cliente aparece dentro de su solicitud al detectar la licencia activa. Se conserva la exigencia de cambiar la contraseña temporal. Si vence o se suspende la licencia, el acceso operativo vuelve a bloquearse y el portal oculta el botón. La renovación se hace con la cuenta de dueño en **Ajustes → Licencias**; la activación comercial no permite renovar o reiniciar una demo ya activada.
+
+Prueba del recorrido completo en una base temporal:
+
+```powershell
+C:\xampp\php\php.exe test/commercial-provisioning.php --onboarding --activation
+```
+
+Incluye creación, configuración, revisión, pendientes, usuario inactivo, autorización, CSRF, confirmaciones, datos modificados tras revisión, fallo forzado con rollback, activación real en Chrome a cuatro anchos, fechas inclusivas, auditoría, reenvío sin extender vigencia, acceso del portal, vencimiento y renovación por el dueño.
