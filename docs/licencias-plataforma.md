@@ -41,13 +41,17 @@ No se desplegaron cambios al VPS. Al desplegar más adelante, Dokploy ejecutará
 
 ## Preparación desde el portal (fases 4 y 5)
 
+La ficha administrativa incorpora **Preparación de ambiente** como pestaña únicamente después de aprobar. Dentro de esa pestaña se muestran el formulario de creación, la configuración manual/asistida y la validación final; al guardar se vuelve a la misma solicitud con la pestaña y el paso correspondiente seleccionados. Los formularios independientes siguen disponibles para compatibilidad, pero el botón superior de preparación se retiró de la ficha.
+
+La barra de progreso del administrador y del cliente refleja las etapas reales: Solicitud enviada → Aprobada → Preparación de ambiente → Configuración → Validación → Demo activa. Se calcula a partir del ambiente, los pasos guardados y la licencia; no requiere mantener manualmente nuevos estados ni cambiar el estado comercial Aprobada en la base. También muestra vencimiento o suspensión cuando corresponde. El cliente puede consultar el avance, pero no ve ni modifica los formularios administrativos. En teléfono la barra permite desplazamiento horizontal sin ensanchar la página.
+
 1. Iniciar sesión en **Administración comercial** y abrir una solicitud. Aprobarla si todavía no está aprobada.
-2. Pulsar **Preparar ambiente**. Aparece una vista formulario independiente, con datos sugeridos de la solicitud.
+2. Abrir la pestaña **Preparación de ambiente**. El formulario aparece dentro de la ficha, con datos sugeridos de la solicitud.
 3. Revisar organización, empresa inicial, nombre y usuario del administrador cliente. Indicar una contraseña temporal y confirmarla. Esta contraseña es distinta de la contraseña de su cuenta del portal.
 4. Definir días de demo, máximo de empresas creadas, usuarios activos y módulos incluidos. Los límites se sugieren según la solicitud y pueden modificarse antes de crear.
 5. Pulsar **Crear ambiente de demo**. Se crean una organización, una licencia demo pendiente, una empresa con sus configuraciones básicas y un administrador del cliente, autorizado en esa empresa. Si el límite es de varias empresas o usuarios, solo se crea una empresa y un usuario inicial; el límite permite ampliarlos después.
 6. El resultado muestra los registros vinculados y accesos a la empresa y licencia en el ERP. Para abrirlos se necesita iniciar sesión con el dueño de plataforma. El administrador comercial no recibe permisos de dueño por preparar una solicitud.
-7. Configurar la empresa manualmente con la cuenta de dueño. Activar la licencia en **Ajustes → Licencias** cuando esté lista. Una demo sin fechas calcula su vigencia a partir de esa activación. El acceso en la solicitud del cliente se habilita al comprobar una licencia activa; si vence o se suspende vuelve a ocultarse. Las aprobaciones anteriores gestionadas manualmente y sin un ambiente vinculado conservan su enlace al login.
+7. Configurar la empresa manualmente con la cuenta de dueño. Activar la licencia en **Ajustes → Licencias** cuando esté lista. Una demo sin fechas calcula su vigencia a partir de esa activación. El acceso en la solicitud del cliente se habilita al comprobar una licencia activa; si vence o se suspende vuelve a ocultarse. Una solicitud aprobada sin ambiente vinculado no muestra acceso, incluso si fue aprobada antes de incorporar la preparación automática.
 
 La contraseña temporal solo se almacena como hash en `auth_users`; no se guarda en la solicitud, historial, sesión, chat, correo ni tabla de ambientes. No se vuelve a mostrar. Administración debe comunicarla por su medio habitual y puede restablecerla desde Usuarios. El cliente debe cambiarla en su primer ingreso.
 
@@ -71,6 +75,8 @@ Después de crear el ambiente, **Configurar ambiente** abre `configurar-demo.php
 - **Manual:** configurar en el ERP con la cuenta de dueño y confirmar cada revisión en el portal. Los enlaces abren la sección correspondiente; se debe seleccionar la empresa correcta en la cabecera del ERP. El portal no modifica la selección de empresas ni suplanta una sesión ERP.
 
 El avance queda guardado en base de datos. Cambiar de modalidad conserva los registros y pasos. Se puede regresar a los pasos ya revisados, salir y retomar el primer pendiente. Los pasos posteriores permanecen bloqueados hasta revisar los anteriores. En teléfono se utiliza un selector de paso; en computadora, la navegación lateral.
+
+La modalidad elegida queda en una sección desplegable para no repetir el formulario al retomar. Los catálogos ya configurados también se muestran con contador y se despliegan al consultarlos. La revisión visual incluye cabeceras compactas, navegación lateral limitada al alto disponible y acciones alineadas en el pie de los formularios, a 320, 390, 768 y 1440 píxeles. Para capturar también el principio y final de las pantallas y comprobar dimensiones de controles, ejecutar las pruebas con `NEXO_VISUAL_REVIEW=1`; los archivos quedan en la carpeta temporal `konta-demo-visual-review`.
 
 El recorrido se adapta a los módulos de la licencia:
 

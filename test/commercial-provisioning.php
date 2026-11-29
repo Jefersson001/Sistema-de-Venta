@@ -29,11 +29,17 @@ try {
     provisionCheck(authTestRequest($s,'/preparar-demo.php?request='.$id,$cookies['admin'])[0]===409,'Unapproved request can provision.');
     provisionReject(fn()=>commercialPrepareEnvironment($db,$id,1,provisionInput('demo.admin',$password),$adminId),'aprobar');
     commercialUpdateDemo($db,['id'=>$id,'version'=>1,'status'=>'approved','internal_notes'=>''],$adminId);
+    [$tabCode,$tabHtml]=authTestRequest($s,'/solicitudes-demo.php?request='.$id.'&tab=preparacion',$cookies['admin']);
+    provisionCheck($tabCode===200&&str_contains($tabHtml,'data-request-tab="preparacion"')&&str_contains($tabHtml,'preparation-form')&&!str_contains($tabHtml,'request-preparation-action'),'Approved request does not embed preparation tab.');
+    $tabDom=new DOMDocument();libxml_use_internal_errors(true);$tabDom->loadHTML('<?xml encoding="UTF-8">'.$tabHtml);$tabXpath=new DOMXPath($tabDom);provisionCheck($tabXpath->query('//form//form')->length===0,'Preparation forms were nested.');libxml_clear_errors();
+    [$stateCode,$phaseState]=authTestRequest($s,'/estado-solicitud-demo.php?side=client&request='.$id,$cookies['client']);$phaseState=json_decode($phaseState,true);provisionCheck(array_values(array_filter($phaseState['phases'],static fn($p)=>$p['current']))[0]['key']==='preparation','Approval did not advance to preparation phase.');
     $version=(int)$db->query("SELECT version FROM commercial_demo_requests WHERE id=$id")->fetchColumn();
     [, $html]=authTestRequest($s,'/preparar-demo.php?request='.$id,$cookies['admin']);$csrf=authTestToken($html);
     $input=provisionInput('demo.admin',$password);$post=$input+['csrf'=>$csrf,'version'=>$version];$before=provisionCounts($db);
     provisionCheck(authTestRequest($s,'/preparar-demo.php?request='.$id,$cookies['admin'],array_replace($post,['csrf'=>'bad']))[0]===403,'Missing CSRF.');
     provisionCheck(authTestRequest($s,'/preparar-demo.php?request='.$id,$cookies['admin'],array_replace($post,['password_confirmation'=>'bad']))[0]===422,'Invalid password accepted.');
+    $invalidInline=authTestRequest($s,'/preparar-demo.php?request='.$id.'&in_request=1',$cookies['admin'],array_replace($post,['password_confirmation'=>'bad']));provisionCheck($invalidInline[0]===303&&str_contains($invalidInline[2],'tab=preparacion'),'Validation error left the preparation tab.');
+    [, $inlineError]=authTestRequest($s,'/solicitudes-demo.php?request='.$id.'&tab=preparacion',$cookies['admin']);provisionCheck(str_contains($inlineError,'Las contraseñas no coinciden.')&&!str_contains($inlineError,'value="'.$password.'"'),'Inline validation lost error or exposed password.');
     provisionReject(fn()=>commercialPrepareEnvironment($db,$id,$version-1,$input,$adminId),'cambió');
     provisionReject(fn()=>commercialPrepareEnvironment($db,$id,$version,array_replace($input,['modules'=>['unknown']]),$adminId),'módulos');
     provisionCheck($before===provisionCounts($db),'Invalid request created partial data.');
@@ -42,7 +48,7 @@ try {
     try{commercialPrepareEnvironment($db,$id,$version,$input,$adminId);throw new RuntimeException('Expected forced failure.');}catch(PDOException $e){provisionCheck(str_contains($e->getMessage(),'QA rollback'),'Unexpected SQL error.');}finally{$db->exec('DROP TRIGGER provision_qa_fail');}
     provisionCheck($before===provisionCounts($db),'Rollback left partial data.');
     echo "RUN creation, stored credentials, defaults and repeated POST\n";
-    provisionCheck(authTestRequest($s,'/preparar-demo.php?request='.$id,$cookies['admin'],$post)[0]===303,'Preparation form failed.');
+    $createdResponse=authTestRequest($s,'/preparar-demo.php?request='.$id.'&in_request=1',$cookies['admin'],$post);provisionCheck($createdResponse[0]===303&&str_contains($createdResponse[2],'solicitudes-demo.php?request='.$id.'&tab=preparacion'),'Inline preparation did not return to request tab.');
     $env=commercialEnvironment($db,$id);provisionCheck($env!==null,'Missing environment.');$after=provisionCounts($db);
     provisionCheck($after['business_company']===$before['business_company']+1&&$after['auth_users']===$before['auth_users']+1&&$after['platform_organizations']===$before['platform_organizations']+1,'Creation counts wrong.');
     provisionCheck($env['state']==='pending'&&$env['starts_on']===null&&$env['ends_on']===null&&(int)$env['duration_days']===12,'Demo activated too early.');
@@ -51,9 +57,10 @@ try {
     foreach(['accounting_currencies','accounting_payment_methods','accounting_payment_terms','inventory_locations','accounting_payment_accounts'] as $table){$q=$db->prepare("SELECT COUNT(*) FROM $table WHERE company_id=?");$q->execute([$env['company_id']]);provisionCheck((int)$q->fetchColumn()>0,'Missing defaults '.$table);}
     provisionCheck(authTestRequest($s,'/preparar-demo.php?request='.$id,$cookies['admin'],$post)[0]===303&&$after===provisionCounts($db),'Repeated POST duplicated environment.');
     [, $html]=authTestRequest($s,'/preparar-demo.php?request='.$id,$cookies['admin']);provisionCheck(str_contains($html,'Creación completada')&&!str_contains($html,'value="'.$password.'"'),'Prepared detail exposes password or missing state.');
-    [, $html]=authTestRequest($s,'/solicitudes-demo.php?request='.$id,$cookies['admin']);provisionCheck(str_contains($html,'Ver ambiente preparado'),'No linked environment on request.');
+    [, $html]=authTestRequest($s,'/solicitudes-demo.php?request='.$id.'&tab=preparacion',$cookies['admin']);provisionCheck(str_contains($html,'setup-mode')&&str_contains($html,'data-request-tab="preparacion"'),'Prepared request does not embed setup.');
     [, $html]=authTestRequest($s,'/portal-demo.php?request='.$id,$cookies['client']);provisionCheck(!str_contains($html,'data-system-access')&&!str_contains($html,'demo.admin'),'Pending client sees access/ERP login details.');
     [$code,$json]=authTestRequest($s,'/estado-solicitud-demo.php?side=client&request='.$id,$cookies['client']);provisionCheck($code===200&&json_decode($json,true)['access']===false,'Live state grants premature access.');
+    provisionCheck(array_values(array_filter(json_decode($json,true)['phases'],static fn($p)=>$p['current']))[0]['key']==='configuration','Created environment did not advance to configuration.');
     [, $html]=authTestRequest($s,'/login.php',$cookies['erpclient']);[$code,$html]=authTestRequest($s,'/login.php',$cookies['erpclient'],['csrf'=>authTestToken($html),'login'=>'demo.admin','password'=>$password]);provisionCheck($code===403&&str_contains($html,'todavía'),'Pending ERP login allowed.');
     echo "RUN activation restores client access and requires password change\n";
     if(in_array('--onboarding',$argv,true))require __DIR__.'/commercial-onboarding-checks.php';

@@ -71,7 +71,7 @@ function commercialUpdateDemo(PDO $db,array $input,int $actor): void {
         if($status==='rejected'&&$previous['status']!=='rejected'){$reason=commercialText($input['rejection_reason']??$input['public_message']??'',2000,true);$message='Motivo del rechazo: '.$reason;}
         elseif($status==='approved')$reason=null;
         if(!array_key_exists('public_message',$input)&&!($status==='rejected'&&$previous['status']!=='rejected'))$message=$previous['public_message']??'';
-        if($status==='approved'&&$previous['status']!=='approved'&&($message===''||$message===($previous['public_message']??'')))$message='Tu demo fue aprobada. Ya puedes ir al login del sistema con el usuario y la contraseña que te haya entregado administración.';
+        if($status==='approved'&&$previous['status']!=='approved'&&($message===''||$message===($previous['public_message']??'')))$message='Tu solicitud fue aprobada. Ahora prepararemos y configuraremos tu ambiente. El acceso al sistema se habilitará cuando activemos la demostración.';
         $q=$db->prepare('UPDATE commercial_demo_requests SET status=?,internal_notes=?,public_message=?,updated_by=NULL,updated_by_commercial_admin=?,version=version+1,rejection_reason=?,updated_at=?,last_admin_activity=? WHERE id=? AND version=?');$q->execute([$status,$notes,$message,$actor,$reason,commercialNow(),commercialNow(),$id,$version]);
         if($status!==$previous['status']||$message!==($previous['public_message']??'')){$db->prepare('INSERT INTO commercial_demo_events(request_id,status,message) VALUES(?,?,?)')->execute([$id,$status,$message]);commercialChatSystemEvent($db,(int)$db->lastInsertId());}
         if($status!==$previous['status'])commercialNotifyDemo($db,(int)$id,'status');

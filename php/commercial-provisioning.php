@@ -18,8 +18,8 @@ function commercialDemoAccess(PDO $db,array $request): bool
 {
     if($request['status']!=='approved')return false;
     $environment=commercialEnvironment($db,(int)$request['id']);
-    // Existing manually managed approvals keep their previous login link.
-    return !$environment||platformLicenseStatus($environment)==='active';
+    // Approval authorizes preparation; access requires an existing, active environment.
+    return $environment!==null&&platformLicenseStatus($environment)==='active';
 }
 /** Explicit commercial-admin capability; never impersonates an ERP/platform user. */
 function commercialPrepareEnvironment(PDO $db,int $request,int $version,array $input,int $admin): array

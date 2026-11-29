@@ -28,16 +28,32 @@ const {spawn}=require('node:child_process');
   for(const step of ['', 'empresa','monedas','contactos','inventario','tesoreria','ventas','compras','restaurante','venta_directa','compra_directa','accesos']){
     await call('Page.navigate',{url:base+'/configurar-demo.php?request='+id+(step?'&step='+step:'')});await until('document.readyState==="complete"&&!!document.querySelector(".demo-onboarding")');
     for(const width of [1440,768,390,320]){await size(width,900);await ev('document.fonts.ready');assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'Setup overflow '+step+' '+width);if(['','inventario','monedas'].includes(step))await shot('demo-setup-'+(step||'overview')+'-'+width+'.png');}
+    await require('./demo-visual-review')({call,ev},'setup-'+(step||'overview'));
+    if(step==='inventario'){await ev('document.querySelector(".setup-existing summary").click()');assert.equal(await ev('document.querySelector(".setup-existing").open'),true,'Existing catalog cannot expand.');await ev('document.querySelector(".setup-existing summary").click()');}
     if(step==='tesoreria'){
       await ev('document.querySelector("[data-setup-add]").click();document.querySelector("[data-setup-add]").click();document.querySelector("[data-setup-remove]").click()');
+      await require('./demo-visual-review')({call,ev},'setup-account-line');
       await ev('document.querySelector("[data-field=name]").value="Caja desde navegador";document.querySelector(".setup-step-form").requestSubmit()');
       await until('document.readyState==="complete"&&location.search.includes("saved=1")');
-      await call('Page.navigate',{url:base+'/configurar-demo.php?request='+id+'&step=tesoreria'});await until('document.readyState==="complete"&&document.body.innerText.includes("Caja desde navegador")');
+      await call('Page.navigate',{url:base+'/configurar-demo.php?request='+id+'&step=tesoreria'});await until('document.readyState==="complete"&&document.body.textContent.includes("Caja desde navegador")');
     }
   }
   await call('Page.navigate',{url:base+'/configurar-demo.php?request='+id});await until('document.readyState==="complete"&&!!document.querySelector("[name=mode]")');
+  await ev('document.querySelector(".setup-mode summary").click()');assert.equal(await ev('document.querySelector(".setup-mode").open'),true,'Mode chooser cannot expand.');
   await ev('document.querySelector("[name=mode][value=manual]").checked=true;document.querySelector(".setup-mode form").requestSubmit()');await until('document.readyState==="complete"&&location.search.includes("saved=1")');
   assert.equal(await ev('document.body.innerText.includes("Manual")'),true,'Mode change did not persist.');
+  await call('Page.navigate',{url:base+'/solicitudes-demo.php?request='+id+'&tab=preparacion'});await until('document.readyState==="complete"&&!!document.querySelector(".request-environment-content")');
+  assert.equal(await ev('document.querySelector("[data-request-panel=preparacion]").hidden'),false,'Preparation tab is not selected.');
+  assert.equal(await ev('!!document.querySelector(".request-preparation-action")'),false,'Old preparation button remains above request.');
+  await ev('document.querySelector("[data-request-tab=datos]").click();document.querySelector("[data-request-tab=preparacion]").click()');
+  for(const width of [1440,768,390,320]){await size(width,900);assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'Embedded setup overflow '+width);await shot('request-preparation-tab-'+width+'.png');}
+  await ev('document.querySelector(".setup-mode summary").click();document.querySelector("[name=mode][value=guided]").checked=true;document.querySelector(".setup-mode form").requestSubmit()');
+  await until('document.readyState==="complete"&&location.pathname.endsWith("/solicitudes-demo.php")&&location.search.includes("saved=1")');
+  await call('Page.navigate',{url:base+'/solicitudes-demo.php?request='+id+'&tab=preparacion&setup_step=inventario'});await until('document.readyState==="complete"&&!!document.querySelector("[data-setup-lines=warehouses]")');
+  await ev('document.querySelector("[data-setup-lines=warehouses] [data-setup-add]").click();document.querySelector("[data-setup-lines=warehouses] [data-field=name]").value="Almacen ficha integrada";document.querySelector("[data-setup-lines=warehouses] [data-field=location]").value="Existencias";document.querySelector(".setup-step-form").requestSubmit()');
+  await until('document.readyState==="complete"&&location.pathname.endsWith("/solicitudes-demo.php")&&location.search.includes("setup_step=final")&&!!document.querySelector(".setup-final")');
+  assert.equal(await ev('document.querySelector("[data-request-panel=preparacion]").hidden'),false,'Saving step left preparation tab.');
+  for(const width of [1440,390,320]){await size(width,900);assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'Embedded validation overflow '+width);await shot('request-validation-tab-'+width+'.png');}
   assert.deepEqual(errors,[]);console.log('PASS: all setup steps at desktop/mobile sizes, dynamic rows, row removal, real catalog POST and switching mode.');
  }finally{
   if(ws)ws.close();chrome.kill();await new Promise(r=>chrome.once('exit',r));

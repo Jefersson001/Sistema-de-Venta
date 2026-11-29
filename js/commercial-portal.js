@@ -56,7 +56,9 @@
             requestTabs.forEach(link=>{const selected=link===tab;link.setAttribute('aria-selected',String(selected));link.tabIndex=selected?0:-1;if(selected)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
             requestPanels.forEach(panel=>panel.hidden=panel.dataset.requestPanel!==tab.dataset.requestTab);
             tab.closest('.request-detail')?.classList.toggle('chat-focused',tab.dataset.requestTab==='seguimiento');
+            tab.closest('.request-detail')?.classList.toggle('preparation-focused',tab.dataset.requestTab==='preparacion');
             const activeTab=document.querySelector('input[name="active_tab"]');if(activeTab)activeTab.value=tab.dataset.requestTab;
+            const tabBar=tab.parentElement;if(tabBar.scrollWidth>tabBar.clientWidth){const item=tab.getBoundingClientRect(),bar=tabBar.getBoundingClientRect();tabBar.scrollLeft+=item.left-bar.left-(tabBar.clientWidth-item.width)/2;}
         };
         requestTabs.forEach((tab,index)=>{
             tab.id='request-tab-link-'+tab.dataset.requestTab;tab.setAttribute('role','tab');tab.setAttribute('aria-controls','request-tab-'+tab.dataset.requestTab);

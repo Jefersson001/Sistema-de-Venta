@@ -50,6 +50,8 @@ provisionCheck(count($state['steps'])===count($steps),'Not all setup steps saved
 $setupMigration($db);provisionCheck(count(demoSetupState($db,$id)['steps'])===count($steps),'Repeat migration erased progress.');
 provisionCheck(loadBusinessCompany($db,$originalCompany)===$companyBefore,'Setup changed another company.');
 $license=platformLicense($db,(int)$env['organization_id']);provisionCheck($license['state']==='pending'&&$license['starts_on']===null,'Setup activated license early.');
+[, $pendingState]=authTestRequest($s,'/estado-solicitud-demo.php?side=client&request='.$id,$cookies['client']);provisionCheck(json_decode($pendingState,true)['access']===false,'Completed setup granted access before activation.');
+provisionCheck(array_values(array_filter(json_decode($pendingState,true)['phases'],static fn($p)=>$p['current']))[0]['key']==='validation','Completed setup did not advance to final validation.');
 foreach(array_keys($steps) as $step){[$code,$html]=authTestRequest($s,'/configurar-demo.php?request='.$id.'&step='.$step,$cookies['admin']);provisionCheck($code===200&&str_contains($html,'setup-step-form'),'Setup view failed: '.$step.' '.$code);}
 [$code,$html]=authTestRequest($s,'/configurar-demo.php?request='.$id,$cookies['admin']);provisionCheck($code===200&&str_contains($html,'Recorrido de configuración completado'),'No setup completion overview.');
 // A company ID sent by a browser is ignored; the environment owns every write.

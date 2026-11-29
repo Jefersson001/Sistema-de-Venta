@@ -1,6 +1,7 @@
 (() => {
     'use strict';
     const root=document.querySelector('[data-demo-state]');if(!root)return;
+    const showCurrentPhase=()=>{const bar=root.querySelector('.request-phases'),current=bar?.querySelector('[aria-current=step]');if(current&&bar.scrollWidth>bar.clientWidth){const item=current.getBoundingClientRect(),bounds=bar.getBoundingClientRect();bar.scrollLeft+=item.left-bounds.left-(bar.clientWidth-item.width)/2;}};
     let running=false,stopped=false,signature='';
     const refresh=async()=>{
         if(running||stopped||document.hidden)return;running=true;
@@ -11,10 +12,12 @@
             const phases=root.querySelector('.request-phases'),fragment=document.createDocumentFragment();
             for(const phase of data.phases){const li=document.createElement('li'),mark=document.createElement('span'),label=document.createElement('strong');li.className=phase.current?'phase-current':phase.recorded?'phase-recorded':'';if(phase.current)li.setAttribute('aria-current','step');mark.textContent=phase.recorded?'✓':'·';mark.setAttribute('aria-hidden','true');label.textContent=phase.label;li.append(mark,label);fragment.append(li);}
             phases.replaceChildren(fragment);phases.style.setProperty('--request-phase-count',data.phases.length);
+            showCurrentPhase();
             const access=document.querySelector('[data-demo-access]');if(access){access.hidden=!data.access;
                 if(!data.access)access.replaceChildren();
                 else if(!access.querySelector('[data-system-access]')){const link=document.createElement('a');link.className='site-button';link.dataset.systemAccess='';link.href=access.dataset.accessUrl;link.textContent='Acceder al sistema';access.append(link);}
             }
+            const pendingAccess=document.querySelector('[data-demo-access-pending]');if(pendingAccess)pendingAccess.hidden=data.status!=='approved'||data.access;
             if(root.dataset.side==='admin'){
                 const form=root.querySelector('.admin-request-form'),version=form?.querySelector('[name=version]');
                 if(version&&Number(version.value)!==data.version&&!root.querySelector('[data-state-conflict]')){
@@ -23,5 +26,5 @@
             }
         }catch{}finally{running=false;}
     };
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});setInterval(refresh,8000);refresh();
+    showCurrentPhase();document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});setInterval(refresh,8000);refresh();
 })();

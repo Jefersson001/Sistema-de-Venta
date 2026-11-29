@@ -36,6 +36,7 @@ $licenseAfter=platformLicense($db,(int)$env['organization_id']);
 demoActivate($db,$id,$adminId,array_replace($activationInput(),['duration_days'=>'90']));provisionCheck(platformLicense($db,(int)$env['organization_id'])===$licenseAfter,'Repeated activation extended/reset license.');
 $activationMigration($db);provisionCheck(demoActivationRecord($db,$id)===$activated,'Migration lost activation.');
 [, $live]=authTestRequest($s,'/estado-solicitud-demo.php?side=client&request='.$id,$cookies['client']);provisionCheck(json_decode($live,true)['access']===true,'Activation did not enable live portal access.');
+provisionCheck(array_values(array_filter(json_decode($live,true)['phases'],static fn($p)=>$p['current']))[0]['key']==='active','Activated demo did not update progress bar.');
 [, $portalHtml]=authTestRequest($s,'/portal-demo.php?request='.$id,$cookies['client']);provisionCheck(str_contains($portalHtml,'data-system-access'),'Activated request has no client login button.');
 $notices=commercialChatNotifications($db,'client',(int)$account['id']);$activationNotices=array_filter($notices['items'],static fn($item)=>$item['request_id']===$id&&str_contains($item['preview'],'está activa'));provisionCheck((bool)$activationNotices,'Activation notice missing from portal bell.');
 $db->prepare("UPDATE platform_licenses SET ends_on='2020-01-01' WHERE organization_id=?")->execute([$env['organization_id']]);

@@ -26,6 +26,7 @@ const {spawn}=require('node:child_process');
   for(const id of [process.env.NEXO_TEST_REQUEST,process.env.NEXO_TEST_NEW_REQUEST]){
     await call('Page.navigate',{url:base+'/preparar-demo.php?request='+id});await until('document.readyState==="complete"&&!!document.querySelector(".demo-preparation")');
     for(const width of [1440,768,390,320]){await size(width,900);await ev('document.fonts.ready');assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'Preparation overflow '+width);await shot('demo-preparation-'+id+'-'+width+'.png');}
+    await require('./demo-visual-review')({call,ev},'preparation-'+id);
   }
   await ev('document.querySelector("[name=login]").value="browser.demo";document.querySelector("[name=password]").value='+JSON.stringify(password)+';document.querySelector("[name=password_confirmation]").value='+JSON.stringify(password)+';document.querySelector(".preparation-form").requestSubmit()');
   await until('document.readyState==="complete"&&location.search.includes("prepared=1")&&!document.querySelector(".preparation-form")');

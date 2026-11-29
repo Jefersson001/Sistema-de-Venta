@@ -25,12 +25,14 @@ const {spawn}=require('node:child_process');
   await until('location.pathname.endsWith("/solicitudes-demo.php")&&document.readyState==="complete"');
 
   const id=process.env.NEXO_TEST_REQUEST;
-  await call('Page.navigate',{url:base+'/configurar-demo.php?request='+id+'&step=final'});await until('document.readyState==="complete"&&!!document.querySelector(".setup-final")');
+  await call('Page.navigate',{url:base+'/solicitudes-demo.php?request='+id+'&tab=preparacion&setup_step=final'});await until('document.readyState==="complete"&&!!document.querySelector(".setup-final")');
   for(const width of [1440,768,390,320]){await size(width,900);await ev('document.fonts.ready');assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'Final review overflow '+width);await shot('demo-final-review-'+width+'.png');}
+  await require('./demo-visual-review')({call,ev},'activation-review');
   await ev('document.querySelector("[name=duration_days]").value="9";document.querySelector("[name=confirm_activation]").checked=true;const warning=document.querySelector("[name=accept_warnings]");if(warning)warning.checked=true;document.querySelector(".setup-activation-form").requestSubmit()');
   await until('document.readyState==="complete"&&location.search.includes("activated=1")&&!document.querySelector(".setup-activation-form")');
   for(const width of [1440,390]){await size(width,900);assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true);await shot('demo-final-activated-'+width+'.png');}
-  assert.deepEqual(errors,[]);console.log('PASS: final review at desktop/mobile widths, real browser activation and confirmed result.');
+  await require('./demo-visual-review')({call,ev},'activation-result');
+  assert.equal(await ev('location.pathname.endsWith("/solicitudes-demo.php")&&location.search.includes("tab=preparacion")'),true,'Activation left the request tab');assert.deepEqual(errors,[]);console.log('PASS: final review at desktop/mobile widths, real browser activation and confirmed result.');
  }finally{
   if(ws)ws.close();chrome.kill();await new Promise(r=>chrome.once('exit',r));
   const resolved=path.resolve(profile);if(path.dirname(resolved)!==path.resolve(os.tmpdir())||!path.basename(resolved).startsWith('konta-entry-'))throw Error('Invalid profile cleanup path');fs.rmSync(resolved,{recursive:true,force:true,maxRetries:8,retryDelay:200});

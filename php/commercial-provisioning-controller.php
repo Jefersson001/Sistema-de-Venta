@@ -3,12 +3,13 @@ declare(strict_types=1);
 require_once __DIR__.'/commercial-provisioning.php';
 require_once __DIR__.'/commercial-repository.php';
 require_once __DIR__.'/ui-icons.php';
+require_once __DIR__.'/commercial-request-progress.php';
 
-function renderCommercialPreparation(): void
+function renderCommercialPreparation(bool $inline=false,?int $requestId=null): ?array
 {
-    $user=commercialAdminRequire();authPrivacyHeaders();$method=$_SERVER['REQUEST_METHOD'];$errors=[];
+    $user=commercialAdminRequire();authPrivacyHeaders();$method=$inline?'GET':$_SERVER['REQUEST_METHOD'];$errors=[];$inRequest=$inline||($_GET['in_request']??'')==='1';
     if(!in_array($method,['GET','POST'],true))authStop(405,'Método no admitido.');
-    $id=accessId($_GET['request']??null);if(!$id)authStop(404,'Solicitud no disponible.');
+    $id=$requestId??accessId($_GET['request']??null);if(!$id)authStop(404,'Solicitud no disponible.');
     $db=createDatabaseConnection(true);$q=$db->prepare('SELECT * FROM commercial_demo_requests WHERE id=?');$q->execute([$id]);$request=$q->fetch();
     if(!$request)authStop(404,'Solicitud no disponible.');
     if($request['status']!=='approved')authStop(409,'Primero debes aprobar la solicitud.',false,authBasePath().'/solicitudes-demo.php?request='.$id);
@@ -23,10 +24,14 @@ function renderCommercialPreparation(): void
         if((int)($_SERVER['CONTENT_LENGTH']??0)>20000)authStop(413,'El formulario es demasiado extenso.');
         try {
             commercialPrepareEnvironment($db,$id,accessId($_POST['version']??null)??0,$_POST,(int)$user['id']);
-            header('Location: '.authBasePath().'/preparar-demo.php?request='.$id.'&prepared=1',true,303);return;
+            header('Location: '.($inRequest?authBasePath().'/solicitudes-demo.php?request='.$id.'&tab=preparacion&prepared=1':authBasePath().'/preparar-demo.php?request='.$id.'&prepared=1'),true,303);return null;
         }catch(InvalidArgumentException $e){http_response_code(in_array($e->getCode(),[403,404,409],true)?$e->getCode():422);$errors[]=$e->getMessage();foreach(array_keys($input) as $key)if($key==='modules'?is_array($_POST[$key]??null):is_string($_POST[$key]??null))$input[$key]=$_POST[$key];}
         catch(Throwable $e){error_log('Preparación demo: '.$e->getMessage());http_response_code(503);$errors[]='No se pudo completar la preparación. No se guardaron cambios parciales. Inténtalo de nuevo.';}
         $environment=commercialEnvironment($db,$id);
+        if($inRequest){$_SESSION['demo_preparation_error'][$id]=['errors'=>$errors,'input'=>$input];header('Location: '.authBasePath().'/solicitudes-demo.php?request='.$id.'&tab=preparacion',true,303);return null;}
     }
-    $base=authBasePath();$e='authEscape';require dirname(__DIR__).'/html/commercial/preparation.php';
+    if($inline&&isset($_SESSION['demo_preparation_error'][$id])){$flash=$_SESSION['demo_preparation_error'][$id];unset($_SESSION['demo_preparation_error'][$id]);$errors=$flash['errors'];$input=$flash['input'];}
+    $base=authBasePath();$e='authEscape';if($inline)return get_defined_vars();
+    require dirname(__DIR__).'/html/commercial/preparation.php';
+    return null;
 }
