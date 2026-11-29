@@ -29,7 +29,8 @@ const {spawn}=require('node:child_process');
   await call('Page.navigate',{url:base+'/solicitudes-demo.php?request='+id+'&tab=configuracion&setup_step=final'});await until('document.readyState==="complete"&&!!document.querySelector(".setup-final")');
   for(const width of [1440,768,390,320]){await size(width,900);await ev('document.fonts.ready');assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'Final review overflow '+width);await shot('demo-final-review-'+width+'.png');}
   await require('./demo-visual-review')({call,ev},'activation-review');
-  await ev('document.querySelector("[name=duration_days]").value="9";document.querySelector("[name=confirm_activation]").checked=true;const warning=document.querySelector("[name=accept_warnings]");if(warning)warning.checked=true;document.querySelector(".setup-activation-form").requestSubmit()');
+  assert.equal(await ev('!document.querySelector("[name=duration_days]")&&document.querySelector(".setup-final").textContent.includes("Duración aprobada: 12 días")'),true,'Activation does not display the approved duration.');
+  await ev('document.querySelector("[name=confirm_activation]").checked=true;const warning=document.querySelector("[name=accept_warnings]");if(warning)warning.checked=true;document.querySelector(".setup-activation-form").requestSubmit()');
   await until('document.readyState==="complete"&&location.search.includes("activated=1")&&!document.querySelector(".setup-activation-form")');
   for(const width of [1440,390]){await size(width,900);assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true);await shot('demo-final-activated-'+width+'.png');}
   await require('./demo-visual-review')({call,ev},'activation-result');

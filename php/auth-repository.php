@@ -10,6 +10,19 @@ function authPassword(mixed $password): string
     }
     return $password;
 }
+function authUpdateCommercialDemoPassword(PDO $db,int $id,?string $password): void
+{
+    if(!$db->query("SHOW TABLES LIKE 'commercial_demo_environments'")->fetch())return;
+    if(!$db->query("SHOW COLUMNS FROM commercial_demo_environments LIKE 'initial_password_cipher'")->fetch())return;
+    $q=$db->prepare('SELECT request_id,company_id FROM commercial_demo_environments WHERE user_id=? FOR UPDATE');$q->execute([$id]);
+    $rows=$q->fetchAll(PDO::FETCH_ASSOC);if(!$rows)return;
+    if($password!==null)require_once __DIR__.'/company-mail.php';
+    $update=$db->prepare('UPDATE commercial_demo_environments SET initial_password_cipher=? WHERE request_id=?');
+    foreach($rows as $row){
+        $cipher=$password===null?null:companyMailEncrypt($password,(int)$row['company_id']);
+        $update->execute([$cipher,$row['request_id']]);
+    }
+}
 
 function authUserIsAdministrator(PDO $db,int $id): bool
 {
@@ -240,6 +253,7 @@ function resetAuthUserPassword(PDO $db,int $id,int $version,int $actor,mixed $pa
         $query=$db->prepare('UPDATE auth_users SET password_hash=?,must_change_password=1,auth_version=auth_version+1,version=version+1 WHERE id=? AND version=?');
         $query->execute([password_hash($password,PASSWORD_DEFAULT),$id,$version]);
         if($query->rowCount()!==1)throw new InvalidArgumentException('El usuario cambió en otra ventana. Recarga antes de restablecer la contraseña.',409);
+        authUpdateCommercialDemoPassword($db,$id,$password);
         $db->commit();
     }catch(Throwable $exception){if($db->inTransaction())$db->rollBack();throw $exception;}
 }
@@ -254,6 +268,7 @@ function changeAuthPassword(PDO $db,int $id,int $authVersion,mixed $current,mixe
         if(!is_string($current)||strlen($current)>72||str_contains($current,"\0")||!password_verify($current,$user['password_hash']))throw new InvalidArgumentException('La contraseña actual no es correcta.');
         if(password_verify($password,$user['password_hash']))throw new InvalidArgumentException('La nueva contraseña debe ser diferente a la actual.');
         $db->prepare('UPDATE auth_users SET password_hash=?,must_change_password=0,auth_version=auth_version+1,version=version+1 WHERE id=?')->execute([password_hash($password,PASSWORD_DEFAULT),$id]);
+        authUpdateCommercialDemoPassword($db,$id,null);
         $db->commit();
     }catch(Throwable $exception){if($db->inTransaction())$db->rollBack();throw $exception;}
 }

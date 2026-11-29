@@ -137,6 +137,7 @@ function demoSetupSave(PDO $db,int $request,int $version,int $admin,string $acti
         elseif($action==='step'){
             if($portalClient===null&&(demoSetupAssignment($db,$request)['configured_by']??'admin')==='client')throw new InvalidArgumentException('La configuración está a cargo del cliente. Administración solo puede revisar y activar.',403);
             $mode=$state['mode'];if(!in_array($mode,['manual','guided'],true))throw new InvalidArgumentException('Elige primero el modo de configuración.');
+            if($mode==='manual')throw new InvalidArgumentException('La modalidad manual no utiliza los pasos del asistente. Activa la demo y completa la configuración desde el ERP.',409);
             $step=$input['step']??'';$steps=demoSetupSteps($env);if(!is_string($step)||!isset($steps[$step]))throw new InvalidArgumentException('Paso no disponible para esta licencia.',403);
             foreach(array_keys($steps) as $key){if($key===$step)break;if(!isset($state['steps'][$key]))throw new InvalidArgumentException('Completa primero los pasos anteriores.',409);}
             $db->exec('SET @nexo_company_id='.(int)$env['company_id'].', @nexo_actor_id=NULL');

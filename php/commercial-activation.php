@@ -26,11 +26,12 @@ function demoActivationReview(PDO $db,array $env,bool $lock=false): array
     $data=demoSetupData($db,$env);$state=demoSetupState($db,$id);$license=platformLicense($db,$org);$usage=platformUsage($db,$org);
     $q=$db->prepare('SELECT r.status,a.active FROM commercial_demo_requests r LEFT JOIN commercial_portal_accounts a ON a.id=r.portal_account_id WHERE r.id=?');$q->execute([$id]);$request=$q->fetch();
     $user=loadAuthUser($db,(int)$env['user_id']);$q=$db->prepare('SELECT company_id FROM company_user_access WHERE user_id=? ORDER BY company_id');$q->execute([$env['user_id']]);$assigned=array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN));
+    $manual=$state['mode']==='manual';
     $checks=[];$add=static function(string $key,string $label,bool $ok,string $step='',bool $blocking=true)use(&$checks):void{$checks[]=['key'=>$key,'label'=>$label,'ok'=>$ok,'step'=>$step,'blocking'=>$blocking];};
     $add('approved','Solicitud aprobada y cuenta del portal activa',(bool)($request&&$request['status']==='approved'&&$request['active']));
     $add('license','Licencia de demostración pendiente de activación',$license['license_type']==='demo'&&$license['state']==='pending');
     $add('mode','Modalidad de configuración seleccionada',in_array($state['mode'],['guided','manual'],true));
-    foreach(demoSetupSteps($env) as $key=>$definition)$add('step_'.$key,'Revisión completada: '.$definition['name'],isset($state['steps'][$key]),$key);
+    if(!$manual)foreach(demoSetupSteps($env) as $key=>$definition)$add('step_'.$key,'Revisión completada: '.$definition['name'],isset($state['steps'][$key]),$key);
     $business=$data['business_company'][0]??[];$validCompany=false;try{validateBusinessCompany($business);$validCompany=(int)($business['organization_id']??0)===$org;}catch(InvalidArgumentException){}
     $add('company','Datos de empresa válidos y asociados a la organización',$validCompany,'empresa');
     $add('user','Administrador inicial activo y perteneciente a la organización',(bool)($user&&$user['active']&&$user['administrator']&&empty($user['platform_owner'])&&(int)$user['organization_id']===$org),'accesos');
@@ -44,25 +45,28 @@ function demoActivationReview(PDO $db,array $env,bool $lock=false): array
     $resources=['dashboard'=>'dashboard.business','contactos'=>'contactos.contacts','inventario'=>'inventario.products','ventas'=>'ventas.orders','compras'=>'compras.orders','contabilidad'=>'contabilidad.customer_invoices','restaurante'=>'restaurante.accounts','venta_directa'=>'venta_directa.sales','compra_directa'=>'compra_directa.purchases','ajustes'=>'ajustes.company'];
     $modules=json_decode($license['modules_json'],true,512,JSON_THROW_ON_ERROR);
     foreach($modules as $module)if(isset($resources[$module]))$add('permission_'.$module,'Permiso de acceso: '.(accessModules()[$module]??$module),accessPermissionAllows($permissions,$resources[$module].'.read'),'accesos');
-    $settings=$data['accounting_currency_settings'][0]??[];$codes=array_column(array_filter($data['accounting_currencies'],static fn($c)=>$c['active']),'code');
-    $pair=isset($settings['primary_code'],$settings['alternate_code'])&&$settings['primary_code']!==$settings['alternate_code']&&in_array($settings['primary_code'],$codes,true)&&in_array($settings['alternate_code'],$codes,true);
-    $add('currencies','Moneda principal y alterna activas y distintas',$pair,'monedas');$rate=null;
-    if($pair)try{$rate=currencyRateSnapshot($db,$settings['primary_code'],$settings['alternate_code'],platformToday(),$company);}catch(InvalidArgumentException){}
-    $add('rate','Tasa de cambio disponible para la fecha de activación',(bool)($rate&&bccomp($rate['rate'],'0',2)>0),'monedas');
-    $steps=demoSetupSteps($env);
-    if(isset($steps['inventario'])){
-        $warehouses=array_column($data['inventory_warehouses'],'id');$internal=array_filter($data['inventory_locations'],static fn($l)=>$l['location_type']==='internal'&&in_array($l['warehouse_id'],$warehouses));
-        $add('warehouse','Almacén con ubicación interna válida',(bool)$internal,'inventario');
-        foreach(['default_customer'=>'Ubicación externa de clientes','default_supplier'=>'Ubicación externa de proveedores'] as $key=>$label)$add($key,$label,(bool)array_filter($data['inventory_locations'],static fn($l)=>$l['system_key']===$key),'inventario');
-        $add('categories','Categorías de producto registradas',(bool)$data['inventory_categories'],'inventario',false);
+    $rate=null;
+    if(!$manual){
+        $settings=$data['accounting_currency_settings'][0]??[];$codes=array_column(array_filter($data['accounting_currencies'],static fn($c)=>$c['active']),'code');
+        $pair=isset($settings['primary_code'],$settings['alternate_code'])&&$settings['primary_code']!==$settings['alternate_code']&&in_array($settings['primary_code'],$codes,true)&&in_array($settings['alternate_code'],$codes,true);
+        $add('currencies','Moneda principal y alterna activas y distintas',$pair,'monedas');
+        if($pair)try{$rate=currencyRateSnapshot($db,$settings['primary_code'],$settings['alternate_code'],platformToday(),$company);}catch(InvalidArgumentException){}
+        $add('rate','Tasa de cambio disponible para la fecha de activación',(bool)($rate&&bccomp($rate['rate'],'0',2)>0),'monedas');
+        $steps=demoSetupSteps($env);
+        if(isset($steps['inventario'])){
+            $warehouses=array_column($data['inventory_warehouses'],'id');$internal=array_filter($data['inventory_locations'],static fn($l)=>$l['location_type']==='internal'&&in_array($l['warehouse_id'],$warehouses));
+            $add('warehouse','Almacén con ubicación interna válida',(bool)$internal,'inventario');
+            foreach(['default_customer'=>'Ubicación externa de clientes','default_supplier'=>'Ubicación externa de proveedores'] as $key=>$label)$add($key,$label,(bool)array_filter($data['inventory_locations'],static fn($l)=>$l['system_key']===$key),'inventario');
+            $add('categories','Categorías de producto registradas',(bool)$data['inventory_categories'],'inventario',false);
+        }
+        if(isset($steps['tesoreria'])){
+            $add('accounts','Caja o banco con moneda activa',(bool)array_filter($data['accounting_payment_accounts'],static fn($a)=>$a['currency_code']===null||in_array($a['currency_code'],$codes,true)),'tesoreria');
+            $add('methods','Métodos de pago disponibles',(bool)$data['accounting_payment_methods'],'tesoreria');
+            $add('terms','Términos de pago disponibles',(bool)$data['accounting_payment_terms'],isset($steps['ventas'])?'ventas':'tesoreria');
+        }
+        if(isset($steps['restaurante'])){$areas=array_column(array_filter($data['restaurant_areas'],static fn($a)=>$a['active']),'id');$add('tables','Área activa con al menos una mesa activa',(bool)array_filter($data['restaurant_tables'],static fn($t)=>$t['active']&&in_array($t['area_id'],$areas)),'restaurante');}
+        if(isset($steps['venta_directa']))$add('sellers','Configurar los vendedores, sus usuarios y almacenes antes de operar ventas directas',false,'venta_directa',false);
     }
-    if(isset($steps['tesoreria'])){
-        $add('accounts','Caja o banco con moneda activa',(bool)array_filter($data['accounting_payment_accounts'],static fn($a)=>$a['currency_code']===null||in_array($a['currency_code'],$codes,true)),'tesoreria');
-        $add('methods','Métodos de pago disponibles',(bool)$data['accounting_payment_methods'],'tesoreria');
-        $add('terms','Términos de pago disponibles',(bool)$data['accounting_payment_terms'],isset($steps['ventas'])?'ventas':'tesoreria');
-    }
-    if(isset($steps['restaurante'])){$areas=array_column(array_filter($data['restaurant_areas'],static fn($a)=>$a['active']),'id');$add('tables','Área activa con al menos una mesa activa',(bool)array_filter($data['restaurant_tables'],static fn($t)=>$t['active']&&in_array($t['area_id'],$areas)),'restaurante');}
-    if(isset($steps['venta_directa']))$add('sellers','Configurar los vendedores, sus usuarios y almacenes antes de operar ventas directas',false,'venta_directa',false);
     $blocking=array_values(array_filter($checks,static fn($c)=>!$c['ok']&&$c['blocking']));$warnings=array_values(array_filter($checks,static fn($c)=>!$c['ok']&&!$c['blocking']));
     // Snapshot binds the confirmation to the actual catalogs, access and date just reviewed.
     $fingerprint=hash('sha256',json_encode([$data,$state,$license,$usage,$request,$user,$permissions,$assigned,$rate,platformToday()],JSON_THROW_ON_ERROR));
@@ -92,8 +96,12 @@ function demoActivate(PDO $db,int $request,int $admin,array $input,?int $portalC
         if(!is_string($input['fingerprint']??null)||!hash_equals($review['fingerprint'],$input['fingerprint']))throw new InvalidArgumentException('La configuración cambió después de revisarla. Recarga la validación final.',409);
         if(($input['confirm_activation']??null)!=='1')throw new InvalidArgumentException('Confirma la activación de la demostración.');
         if($review['warnings']&&($input['accept_warnings']??null)!=='1')throw new InvalidArgumentException('Revisa y acepta las advertencias antes de activar.');
-        $days=filter_var($input['duration_days']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>3650]]);if($days===false)throw new InvalidArgumentException('Los días de demo deben ser un entero entre 1 y 3650.');
-        if($portalClient!==null&&$days!==(int)$license['duration_days'])throw new InvalidArgumentException('La duración de esta demo fue definida por administración y no se puede cambiar.',403);
+        $days=(int)$license['duration_days'];if($days<1)throw new InvalidArgumentException('La duración aprobada para esta demo no es válida.',409);
+        if(array_key_exists('duration_days',$input)){
+            $submittedDays=filter_var($input['duration_days'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+            if($submittedDays===false)throw new InvalidArgumentException('La duración aprobada para esta demo no es válida.',409);
+            if($submittedDays!==$days)throw new InvalidArgumentException('La duración de esta demo quedó definida al preparar el ambiente y no se puede cambiar.',409);
+        }
         $start=platformToday();$end=(new DateTimeImmutable($start,new DateTimeZone('America/Caracas')))->modify('+'.($days-1).' days')->format('Y-m-d');
         $db->prepare("UPDATE platform_licenses SET state='active',starts_on=?,ends_on=?,duration_days=?,version=version+1 WHERE organization_id=?")->execute([$start,$end,$days,$env['organization_id']]);
         $db->prepare('INSERT INTO commercial_demo_activations(request_id,organization_id,activated_by,activated_by_portal_account_id,duration_days,starts_on,ends_on,validation_json) VALUES(?,?,?,?,?,?,?,?)')

@@ -13,7 +13,8 @@ function renderDemoSetup(bool $inline=false,?int $requestId=null,bool $clientSet
     if(!in_array($method,['GET','POST'],true))authStop(405,'Método no admitido.');
     $id=$requestId??accessId($_GET['request']??null);if(!$id)authStop(404,'Solicitud no disponible.');
     $db=createDatabaseConnection(true);
-    if($clientSetup&&!demoClientSetupAllowed($db,$id,(int)$user['id']))authStop(403,'No tienes permiso para configurar este ambiente.');
+    if($clientSetup&&!demoClientSetupVisible($db,$id,(int)$user['id']))authStop(403,'No tienes permiso para consultar este ambiente.');
+    if($clientSetup&&$method==='POST'&&!demoClientSetupAllowed($db,$id,(int)$user['id']))authStop(403,'La demo ya no permite cambios ni activación.');
     $environment=commercialEnvironment($db,$id);if(!$environment)authStop(404,'Primero prepara el ambiente de la solicitud.');
     $q=$db->prepare('SELECT status,business_name FROM commercial_demo_requests WHERE id=?');$q->execute([$id]);$request=$q->fetch();
     if(!$request||$request['status']!=='approved')authStop(409,'La solicitud debe estar aprobada.');
@@ -46,7 +47,7 @@ function renderDemoSetup(bool $inline=false,?int $requestId=null,bool $clientSet
             $state=demoSetupSave($db,$id,filter_var($_POST['version']??null,FILTER_VALIDATE_INT)?:0,$clientSetup?0:(int)$user['id'],$action,$_POST,$clientSetup?(int)$user['id']:null);
             if($clientSetup)unset($_SESSION['demo_client_activation_review'][$id]);
             $next='';foreach(array_keys($steps) as $key)if(!isset($state['steps'][$key])){$next=$key;break;}
-            if($action==='mode'&&$state['mode']==='manual')$next='';
+            if($action==='mode'&&$state['mode']==='manual')$next='final';
             if($action==='mode'&&(demoSetupAssignment($db,$id)['configured_by']??'admin')==='client')$next='';
             if($action==='step'&&$next==='')$next='final';
             header('Location: '.demoSetupPageUrl($id,$next,$inRequest,$clientSetup).'&saved=1',true,303);return null;
@@ -55,7 +56,10 @@ function renderDemoSetup(bool $inline=false,?int $requestId=null,bool $clientSet
         catch(Throwable $e){error_log('Asistente demo: '.$e->getMessage());http_response_code(503);$errors[]='No se pudo completar este paso. No se guardaron cambios parciales.';}
         if($inRequest){$preserve=array_intersect_key($_POST,array_flip(['name','legal_name','tax_id','phone','email','website','address','primary_code','alternate_code','rate','rate_date','warehouses','categories','accounts','terms','taxes','tables','reviewed']));$_SESSION[$flashKey][$id]=['errors'=>$errors,'input'=>$preserve];header('Location: '.demoSetupPageUrl($id,is_string($_GET['step']??null)?$_GET['step']:'',$inRequest,$clientSetup),true,303);return null;}
     }
+    $changeMode=($_GET['change_mode']??'')==='1';
     $selected=($inline?($_GET['setup_step']??''):($_GET['step']??''));if(!is_string($selected)||($selected!==''&&$selected!=='final'&&!isset($steps[$selected])))authStop(404,'Paso no disponible.');
+    if($state['mode']==='manual'&&$selected===''&&!$changeMode)$selected='final';
+    if($state['mode']==='manual'&&$selected!==''&&$selected!=='final')$selected='final';
     $firstPending='';foreach(array_keys($steps) as $key)if(!isset($state['steps'][$key])){$firstPending=$key;break;}
     if($setupLocked&&$selected!==''&&$selected!=='final'&&$inline)$selected='final';
     if($selected!==''&&$selected!=='final')foreach(array_keys($steps) as $key){if($key===$selected)break;if(!isset($state['steps'][$key]))authStop(409,'Completa primero los pasos anteriores.');}
@@ -63,9 +67,10 @@ function renderDemoSetup(bool $inline=false,?int $requestId=null,bool $clientSet
     $data=demoSetupData($db,$environment);$base=authBasePath();$e='authEscape';
     $editable=$environment['state']==='pending';
     $setupEditable=$editable&&!$setupLocked&&($clientSetup||($assignment['configured_by']??'admin')==='admin');
-    $clientActivationReviewed=false;$clientActivationReady=false;
+    $clientActivationReviewed=false;$clientActivationReady=false;$initialPassword=null;
     if($selected==='final'){
         $review=demoActivationReview($db,$environment);$activation=demoActivationRecord($db,$id);$currentLicense=platformLicense($db,(int)$environment['organization_id']);
+        if($currentLicense['state']==='active')$initialPassword=commercialDemoInitialPassword($db,$environment);
         if($clientSetup){
             $validated=$_SESSION['demo_client_activation_review'][$id]??null;
             $clientActivationReviewed=is_array($validated)&&is_string($validated['fingerprint']??null)

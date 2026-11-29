@@ -7,13 +7,13 @@ echo "RUN final activation review, failed requirements, outdated snapshot and co
 $env=commercialEnvironment($db,$id);$review=demoActivationReview($db,$env);
 provisionCheck($review['ready'],'Unexpected blocked activation: '.json_encode($review['blocking'],JSON_UNESCAPED_UNICODE));
 provisionCheck((bool)$review['warnings'],'Direct-sale setup warning missing.');
-$activationInput=static function()use($db,$env,$id):array {return ['duration_days'=>'9','confirm_activation'=>'1','accept_warnings'=>'1','license_version'=>platformLicense($db,(int)$env['organization_id'])['version'],'fingerprint'=>demoActivationReview($db,commercialEnvironment($db,$id))['fingerprint']];};
+$activationInput=static function()use($db,$env,$id):array {return ['confirm_activation'=>'1','accept_warnings'=>'1','license_version'=>platformLicense($db,(int)$env['organization_id'])['version'],'fingerprint'=>demoActivationReview($db,commercialEnvironment($db,$id))['fingerprint']];};
 $q=$db->prepare('DELETE FROM commercial_demo_setup_steps WHERE request_id=? AND step_key=?');$q->execute([$id,'accesos']);
 provisionCheck(!demoActivationReview($db,$env)['ready'],'Incomplete progress passed final validation.');
 provisionReject(fn()=>demoActivate($db,$id,$adminId,$activationInput()),'pendientes');
 $db->prepare("INSERT INTO commercial_demo_setup_steps(request_id,step_key,summary_json,updated_by) VALUES(?,'accesos','{}',?)")->execute([$id,$adminId]);
 $db->prepare('UPDATE auth_users SET active=0 WHERE id=?')->execute([$env['user_id']]);provisionCheck(!demoActivationReview($db,$env)['ready'],'Inactive ERP user passed review.');$db->prepare('UPDATE auth_users SET active=1 WHERE id=?')->execute([$env['user_id']]);
-$input=$activationInput();provisionReject(fn()=>demoActivate($db,$id,$adminId,array_replace($input,['duration_days'=>'0'])),'días');
+$input=$activationInput();provisionReject(fn()=>demoActivate($db,$id,$adminId,array_replace($input,['duration_days'=>'0'])),'duración aprobada');provisionReject(fn()=>demoActivate($db,$id,$adminId,array_replace($input,['duration_days'=>'10'])),'definida al preparar');
 provisionReject(fn()=>demoActivate($db,$id,$adminId,array_replace($input,['confirm_activation'=>'0'])),'Confirma');
 provisionReject(fn()=>demoActivate($db,$id,$adminId,array_replace($input,['accept_warnings'=>'0'])),'advertencias');
 provisionReject(fn()=>demoActivate($db,$id,0,$input,(int)$account['id']),'No tienes permiso para activar');
@@ -22,7 +22,7 @@ $db->prepare("INSERT INTO accounting_payment_terms(company_id,name,days) VALUES(
 $db->exec('SET @nexo_company_id=1');
 provisionReject(fn()=>demoActivate($db,$id,$adminId,$input),'configuración cambió');
 provisionCheck(platformLicense($db,(int)$env['organization_id'])['state']==='pending','Failed confirmation activated license.');
-[$code,$html]=authTestRequest($s,'/configurar-demo.php?request='.$id.'&step=final',$cookies['admin']);provisionCheck($code===200&&str_contains($html,'Activar demo'),'Final view missing activation form.');
+[$code,$html]=authTestRequest($s,'/configurar-demo.php?request='.$id.'&step=final',$cookies['admin']);provisionCheck($code===200&&str_contains($html,'Activar demo')&&!str_contains($html,'name="duration_days"')&&str_contains($html,'Duración aprobada: <strong>12 días</strong>'),'Final view does not use the duration saved during preparation.');
 provisionCheck(authTestRequest($s,'/configurar-demo-cliente.php?request='.$id.'&step=final',$cookies['client'],$activationInput()+['action'=>'activate','csrf'=>authTestToken($html)])[0]===403,'Client can activate an admin-owned environment.');
 provisionCheck(authTestRequest($s,'/configurar-demo.php?request='.$id.'&step=final',$cookies['admin'],$activationInput()+['action'=>'activate','csrf'=>'bad'])[0]===403,'Activation missing CSRF.');
 $db->exec("CREATE TRIGGER activation_qa_fail BEFORE INSERT ON commercial_demo_activations FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='QA activation rollback'");
@@ -31,7 +31,7 @@ provisionCheck(platformLicense($db,(int)$env['organization_id'])['state']==='pen
 $activationBrowserEnv=$browserEnv;
 $p=proc_open(['node',__DIR__.'/commercial-activation-ui.js'],[0=>['pipe','r'],1=>STDOUT,2=>STDERR],$pipes,dirname(__DIR__),$activationBrowserEnv,['bypass_shell'=>true,'create_new_console'=>false]);fclose($pipes[0]);provisionCheck(proc_close($p)===0,'Final activation browser failed.');
 $activated=demoActivationRecord($db,$id);provisionCheck($activated!==null,'No activation audit.');
-$expectedEnd=(new DateTimeImmutable(platformToday()))->modify('+8 days')->format('Y-m-d');
+$expectedEnd=(new DateTimeImmutable(platformToday()))->modify('+11 days')->format('Y-m-d');
 provisionCheck($activated['starts_on']===platformToday()&&$activated['ends_on']===$expectedEnd,'Wrong inclusive demo dates.');
 $licenseAfter=platformLicense($db,(int)$env['organization_id']);
 demoActivate($db,$id,$adminId,array_replace($activationInput(),['duration_days'=>'90']));provisionCheck(platformLicense($db,(int)$env['organization_id'])===$licenseAfter,'Repeated activation extended/reset license.');

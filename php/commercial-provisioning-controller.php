@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/commercial-provisioning.php';
+require_once __DIR__.'/commercial-onboarding.php';
 require_once __DIR__.'/commercial-repository.php';
 require_once __DIR__.'/ui-icons.php';
 require_once __DIR__.'/commercial-request-progress.php';
@@ -15,6 +16,15 @@ function renderCommercialPreparation(bool $inline=false,?int $requestId=null): ?
     if($request['status']!=='approved')authStop(409,'Primero debes aprobar la solicitud.',false,authBasePath().'/solicitudes-demo.php?request='.$id);
     $environment=commercialEnvironment($db,$id);
     $setupAssignment=$environment?demoSetupAssignment($db,$id):null;
+    $setupState=null;$setupComplete=false;$showSetupNext=false;
+    if($environment){
+        $setupState=demoSetupState($db,$id);$setupSteps=demoSetupSteps($environment);
+        $setupComplete=count(array_intersect(array_keys($setupSteps),array_keys($setupState['steps'])))===count($setupSteps);
+        $showSetupNext=($setupAssignment['configured_by']??'admin')!=='client'
+            &&platformLicenseStatus($environment)==='pending'
+            &&$setupState['mode']!=='manual'
+            &&!$setupComplete;
+    }
     $input=['organization_name'=>mb_substr($request['business_name'],0,160),'company_name'=>mb_substr($request['business_name'],0,160),
         'user_name'=>$request['full_name'],'login'=>mb_strlen($request['email'])<=120?$request['email']:'demo.'.$id,
         'duration_days'=>'15','company_limit'=>(string)max(1,(int)$request['company_count']),

@@ -8,11 +8,17 @@ function commercialEnvironment(PDO $db,int $request): ?array
 {
     if(!$db->query("SHOW TABLES LIKE 'commercial_demo_environments'")->fetch())return null;
     $q=$db->prepare('SELECT e.*,o.name AS organization_name,c.name AS company_name,u.login,u.name AS user_name,
-        l.state,l.starts_on,l.ends_on,l.duration_days,l.company_limit,l.user_limit,l.modules_json,l.license_type
+        u.must_change_password,l.state,l.starts_on,l.ends_on,l.duration_days,l.company_limit,l.user_limit,l.modules_json,l.license_type
         FROM commercial_demo_environments e JOIN platform_organizations o ON o.id=e.organization_id
         JOIN business_company c ON c.id=e.company_id JOIN auth_users u ON u.id=e.user_id
         JOIN platform_licenses l ON l.organization_id=e.organization_id WHERE e.request_id=?');
     $q->execute([$request]);return $q->fetch()?:null;
+}
+function commercialDemoInitialPassword(PDO $db,array $environment): ?string
+{
+    if(empty($environment['must_change_password'])||empty($environment['initial_password_cipher']))return null;
+    require_once __DIR__.'/company-mail.php';
+    return companyMailDecrypt((string)$environment['initial_password_cipher'],(int)$environment['company_id']);
 }
 function commercialDemoAccess(PDO $db,array $request): bool
 {
@@ -76,8 +82,10 @@ function commercialPrepareEnvironment(PDO $db,int $request,int $version,array $i
             ->execute([$data['name'],$data['login'],$data['email'],password_hash($password,PASSWORD_DEFAULT),$org]);$user=(int)$db->lastInsertId();
         $db->prepare('INSERT INTO auth_user_groups(user_id,group_id) VALUES(?,?)')->execute([$user,$group]);
         $db->prepare('INSERT INTO company_user_access(user_id,company_id) VALUES(?,?)')->execute([$user,$companyId]);
-        $db->prepare('INSERT INTO commercial_demo_environments(request_id,portal_account_id,organization_id,company_id,user_id,prepared_by) VALUES(?,?,?,?,?,?)')
-            ->execute([$request,$r['portal_account_id'],$org,$companyId,$user,$admin]);
+        require_once __DIR__.'/company-mail.php';
+        $passwordCipher=companyMailEncrypt($password,$companyId);
+        $db->prepare('INSERT INTO commercial_demo_environments(request_id,portal_account_id,organization_id,company_id,user_id,prepared_by,initial_password_cipher) VALUES(?,?,?,?,?,?,?)')
+            ->execute([$request,$r['portal_account_id'],$org,$companyId,$user,$admin,$passwordCipher]);
         $setupPreference=(($r['setup_preference']??null)==='client')?'client':'admin';
         $db->prepare('INSERT INTO commercial_demo_setup_assignment(request_id,configured_by,assigned_by) VALUES(?,?,?) ON DUPLICATE KEY UPDATE configured_by=VALUES(configured_by),assigned_by=VALUES(assigned_by)')
             ->execute([$request,$setupPreference,$admin]);

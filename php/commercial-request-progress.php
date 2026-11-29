@@ -12,7 +12,7 @@ function commercialRequestProgress(PDO $db,array $request): array
         $environment=commercialEnvironment($db,(int)$request['id']);$current='preparation';
         if($environment){
             $current='configuration';$licenseStatus=platformLicenseStatus($environment);
-            if($db->query("SHOW TABLES LIKE 'commercial_demo_setup'")->fetch()){$state=demoSetupState($db,(int)$request['id']);$steps=demoSetupSteps($environment);if(count(array_intersect(array_keys($steps),array_keys($state['steps'])))===count($steps))$current='validation';}
+            if($db->query("SHOW TABLES LIKE 'commercial_demo_setup'")->fetch()){$state=demoSetupState($db,(int)$request['id']);$steps=demoSetupSteps($environment);if($state['mode']==='manual'||count(array_intersect(array_keys($steps),array_keys($state['steps'])))===count($steps))$current='validation';}
             if($licenseStatus==='active')$current='active';
             elseif(in_array($licenseStatus,['expired','suspended'],true)){$current=$licenseStatus;$labels[$current]=$current==='expired'?'Demo vencida':'Demo suspendida';}
         }
