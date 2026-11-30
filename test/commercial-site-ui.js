@@ -56,6 +56,13 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),asse
    await ev('document.querySelector(".admin-filters [name=q]").value="Demo UI QA";document.querySelector(".admin-filters").requestSubmit()');await until('location.search.includes("q=Demo+UI+QA")&&document.readyState==="complete"');assert.equal(await ev('document.querySelectorAll(".admin-request-row").length'),1,'Filters stopped working');await navigate('/solicitudes-demo.php');
 
    await ev('document.querySelector(".admin-request-row").click()');await until('!!document.querySelector(".admin-request-detail")');assert.equal(await ev('document.querySelectorAll("[data-request-tab]").length'),3);assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'Admin form phone overflow');await shot('admin-request-data-390');
+   assert.equal(await ev('document.querySelector("[data-progress-toggle]").getAttribute("aria-expanded")'),'false','Mobile phase rail should start compact');
+   assert.equal(await ev('getComputedStyle(document.querySelector(".request-phases")).display'),'none','Mobile phases still occupy space');
+   await ev('document.querySelector("[data-progress-toggle]").click()');
+   assert.equal(await ev('document.querySelector(".request-phases").getBoundingClientRect().height>0'),true,'Cannot expand phases on mobile');
+   assert.equal(await ev('document.querySelector("[data-progress-toggle]").getAttribute("aria-expanded")'),'true');
+   await ev('document.querySelector("[data-progress-toggle]").click()');
+
    assert.equal(await ev('document.querySelector(".lead-editor select[name=status]")'),null,'Manual tracking status selector remains visible');
    const stateBeforeSave=await ev('document.querySelector(".lead-editor [name=status]").value');
    await ev('document.querySelector("[data-request-tab=seguimiento]").click();document.querySelector("[data-chat-text]").value="Demo UI confirmed"');await shot('admin-request-history-390');await ev('document.querySelector("[data-request-tab=notas]").click();document.querySelector(".lead-editor [name=internal_notes]").value="UI private note"');assert.equal(await ev('document.querySelector("[data-chat-text]").value'),'Demo UI confirmed','Tab switch lost draft');await ev('document.querySelector("[data-request-tab=seguimiento]").click();document.querySelector("[data-chat-send]").click()');await until('document.querySelector("[data-chat-feed]").textContent.includes("Demo UI confirmed")');await shot('admin-chat-390');await ev('document.querySelector("[data-request-tab=notas]").click()');await shot('admin-request-notes-390');

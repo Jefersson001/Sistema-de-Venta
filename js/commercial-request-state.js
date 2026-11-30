@@ -1,6 +1,16 @@
 (() => {
     'use strict';
     const root=document.querySelector('[data-demo-state]');if(!root)return;
+    const progress=root.querySelector('[data-request-progress]'),toggle=progress?.querySelector('[data-progress-toggle]');
+    if(toggle){
+        progress.classList.add('progress-interactive');toggle.hidden=false;
+        toggle.addEventListener('click',()=>{
+            const expanded=toggle.getAttribute('aria-expanded')!=='true';
+            toggle.setAttribute('aria-expanded',String(expanded));progress.classList.toggle('progress-expanded',expanded);
+            toggle.querySelector('[data-progress-action]').textContent=expanded?'Ocultar':'Ver fases';
+            if(expanded)showCurrentPhase();
+        });
+    }
     const showCurrentPhase=()=>{const bar=root.querySelector('.request-phases'),current=bar?.querySelector('[aria-current=step]');if(current&&bar.scrollWidth>bar.clientWidth){const item=current.getBoundingClientRect(),bounds=bar.getBoundingClientRect();bar.scrollLeft+=item.left-bounds.left-(bar.clientWidth-item.width)/2;}};
     let running=false,stopped=false,signature='';
     const refresh=async()=>{
@@ -12,6 +22,8 @@
             const phases=root.querySelector('.request-phases'),fragment=document.createDocumentFragment();
             for(const phase of data.phases){const li=document.createElement('li'),mark=document.createElement('span'),label=document.createElement('strong');li.className=phase.current?'phase-current':phase.recorded?'phase-recorded':'';if(phase.current)li.setAttribute('aria-current','step');mark.textContent=phase.recorded?'✓':'·';mark.setAttribute('aria-hidden','true');label.textContent=phase.label;li.append(mark,label);fragment.append(li);}
             phases.replaceChildren(fragment);phases.style.setProperty('--request-phase-count',data.phases.length);
+            const currentIndex=data.phases.findIndex(phase=>phase.current);
+            if(progress&&currentIndex>=0){progress.querySelector('[data-phase-label]').textContent=data.phases[currentIndex].label;progress.querySelector('[data-phase-position]').textContent=(currentIndex+1)+' / '+data.phases.length;}
             showCurrentPhase();
             const access=document.querySelector('[data-demo-access]');if(access){access.hidden=!data.access;
                 if(!data.access)access.replaceChildren();
