@@ -1,7 +1,7 @@
 <?php require_once dirname(__DIR__,2).'/php/ui-icons.php'; ?>
 <!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#00ad78"><title><?= $mode==='login'?'Iniciar sesión':($mode==='activate'?'Activar administrador':'Cambiar contraseña') ?> | Konta</title>
 <?php require dirname(__DIR__).'/partials/favicon.php'; ?>
-<link rel="stylesheet" href="<?= authBasePath() ?>/css/app.css?v=<?= filemtime(dirname(__DIR__,2).'/css/app.css') ?>"><link rel="stylesheet" href="<?= authBasePath() ?>/css/konta.css?v=<?= filemtime(dirname(__DIR__,2).'/css/konta.css') ?>">
+<link rel="stylesheet" href="<?= authBasePath() ?>/css/app.css?v=<?= filemtime(dirname(__DIR__,2).'/css/app.css') ?>"><link rel="stylesheet" href="<?= authBasePath() ?>/css/konta.css?v=<?= filemtime(dirname(__DIR__,2).'/css/konta.css') ?>"><link rel="stylesheet" href="<?= authBasePath() ?>/css/konta-refinement.css?v=<?= filemtime(dirname(__DIR__,2).'/css/konta-refinement.css') ?>">
 <script src="<?= authBasePath() ?>/js/konta-theme.js?v=<?= filemtime(dirname(__DIR__,2).'/js/konta-theme.js') ?>"></script><script src="<?= authBasePath() ?>/js/auth-form.js?v=<?= filemtime(dirname(__DIR__,2).'/js/auth-form.js') ?>" defer></script>
 </head><body class="konta-auth">
 <header class="konta-auth-header"><?php require dirname(__DIR__).'/partials/konta-brand.php'; ?><div><span class="konta-auth-header-copy">Tu negocio, conectado.</span><button class="konta-icon-button" type="button" data-konta-theme-toggle aria-label="Usar modo oscuro" aria-pressed="false"><?= kontaIcon('moon') ?></button></div></header>

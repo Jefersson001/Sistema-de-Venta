@@ -92,6 +92,9 @@
                     cell.classList.toggle('workspace-record-title', !!cell.querySelector('a.contact-name'));
                     cell.classList.toggle('workspace-number', numericColumn(labels[index]));
                     cell.classList.toggle('konta-secondary-cell', /^(correo|telefono|movil|localizacion|empresa|referencia)$/.test(normalize(labels[index])));
+                    // Mobile record cards skip placeholder values and a company column that repeats one company.
+                    cell.classList.toggle('konta-empty-cell', !cell.querySelector('input,select,textarea,button,a,img,svg') && ['', '—', '-'].includes(cell.textContent.trim()));
+                    cell.classList.toggle('konta-company-cell', normalize(labels[index]) === 'empresa');
                     if (!/^estado(\b|$)/.test(normalize(labels[index])) || cell.querySelector('input,select,button,a')) return;
                     const existing = cell.querySelector('.workspace-status, .contact-tag');
                     if (existing) {
@@ -107,6 +110,8 @@
                 });
             }
         }
+        const companies = new Set([...table.querySelectorAll('tbody td.konta-company-cell')].map(cell => cell.textContent.trim()));
+        table.classList.toggle('konta-single-company', companies.size === 1);
         const wrap = table.closest('.contact-table-wrap');
         if (!wrap) return;
         wrap.setAttribute('role', 'region');

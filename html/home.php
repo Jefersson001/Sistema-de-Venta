@@ -18,6 +18,7 @@ $cardCopy=[
 <?php require __DIR__.'/partials/favicon.php'; ?>
 <link rel="stylesheet" href="css/app.css?v=<?= filemtime(dirname(__DIR__).'/css/app.css') ?>">
 <link rel="stylesheet" href="css/konta.css?v=<?= filemtime(dirname(__DIR__).'/css/konta.css') ?>">
+<link rel="stylesheet" href="css/konta-refinement.css?v=<?= filemtime(dirname(__DIR__).'/css/konta-refinement.css') ?>">
 <script src="js/konta-theme.js?v=<?= filemtime(dirname(__DIR__).'/js/konta-theme.js') ?>"></script>
 <script src="js/app.js?v=<?= filemtime(dirname(__DIR__).'/js/app.js') ?>" defer></script><script src="js/navigation-search.js?v=<?= filemtime(dirname(__DIR__).'/js/navigation-search.js') ?>" defer></script>
 </head><body class="konta-home"><div class="app-shell">

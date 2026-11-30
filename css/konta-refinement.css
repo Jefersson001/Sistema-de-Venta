@@ -1,0 +1,119 @@
+/*
+ * Konta: sober refinement layer (2026-11-30). Loaded after konta.css and konta-workspace.css.
+ * Only presentation: no markup, permissions or business rules depend on it. Removing this file and its
+ * <link> restores the previous look. Colour stays in primary actions and states; modules are identified
+ * by name and icon, not by a different palette each.
+ */
+:is(.konta-home,.konta-auth,.module-workspace){
+    --k-text:#14213a; --k-muted:#5c6b82; --k-line:#e2e7ef; --k-soft:#f2f5f9; --k-bg:#f6f8fb;
+    --k-green:#0f9d6e; --k-green-dark:#0b7a56; --k-green-soft:#eaf6f1;
+    --k-radius:12px; --k-radius-sm:8px;
+    --k-shadow:0 1px 2px #14213a0d,0 4px 14px #14213a08;
+    --k-shadow-hover:0 2px 4px #14213a0f,0 10px 24px #14213a0d;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+html[data-konta-theme=dark] :is(.konta-home,.konta-auth,.module-workspace){
+    --k-text:#e8eef7; --k-muted:#9aa9be; --k-line:#28354a; --k-soft:#1b2638; --k-bg:#0f1724;
+    --k-green:#2bc493; --k-green-dark:#20a77c; --k-green-soft:#143a30;
+    --k-shadow:0 1px 2px #0005; --k-shadow-hover:0 6px 18px #0006;
+}
+
+/* Primary actions: one deep green, no glow. */
+:is(.konta-home,.konta-auth,.module-workspace) .konta-button.konta-button-primary,
+.module-workspace .contact-button-primary{background:var(--k-green-dark);border-color:var(--k-green-dark);box-shadow:none;}
+:is(.konta-home,.konta-auth,.module-workspace) .konta-button.konta-button-primary:hover,
+.module-workspace .contact-button-primary:hover{background:#09684a;border-color:#09684a;box-shadow:none;}
+.konta-mark,.top-navigation .brand-mark.brand-mark--konta{background:var(--k-green-dark);box-shadow:none;}
+:is(.konta-home,.konta-auth,.module-workspace) :is(a,button,input,select,textarea,summary):focus-visible{outline:2px solid var(--k-green);outline-offset:2px;}
+
+/* Readable minimum sizes: 8-10px labels were below comfortable reading on phones. */
+.konta-brand-copy small{font-size:10px;letter-spacing:.4px;}
+:is(.konta-home,.module-workspace) .company-selector-copy small{font-size:10px;}
+.konta-footer{font-size:12px;}
+.konta-eyebrow{font-size:11px;}
+.konta-auth-subtitle,.konta-auth-story>p{font-size:14px;}
+.konta-auth-card label,.konta-password-field{font-size:13px;}
+.konta-user .user-menu-copy small,.konta-auth-trust,.konta-auth-footnote{font-size:11px;}
+.exchange-rate-caption{font-size:10px!important;letter-spacing:.5px;}
+.konta-search kbd{font-size:11px;}
+@media(hover:none){.konta-search kbd{display:none;}}
+
+/* Home: calm, monochrome module tiles; the whole card is the link, so the "Abrir" chip is redundant. */
+.konta-module-card{border-radius:var(--k-radius);box-shadow:var(--k-shadow);transition:border-color .15s,box-shadow .15s;}
+.konta-module-card:hover{transform:none;border-color:#c9d3e0;box-shadow:var(--k-shadow-hover);}
+html[data-konta-theme=dark] .konta-module-card:hover{border-color:#3a4a63;}
+.konta-module-card h2{letter-spacing:-.2px;}
+.konta-module-card>p{color:var(--k-muted);line-height:1.55;}
+.konta-module-card .konta-module-icon,
+.konta-module-card .konta-module-icon[class*=konta-icon-]{color:var(--k-text);background:var(--k-soft);border:1px solid var(--k-line);border-radius:10px;}
+.konta-module-card:not(.konta-card-featured) .konta-open{display:none;}
+.konta-card-featured{border-left-width:1px;padding-left:20px;}
+.konta-card-featured .konta-module-icon{color:var(--k-green-dark)!important;background:var(--k-green-soft)!important;border-color:transparent!important;}
+.konta-card-foot{font-size:12px;color:var(--k-muted);}
+.konta-card-foot>span:last-child,.konta-card-foot [class*=konta-foot-]{color:var(--k-muted)!important;font-weight:500;}
+.konta-module-card:hover .konta-card-foot>span:last-child{color:var(--k-green-dark)!important;}
+
+/* Workspace chrome. */
+.module-workspace .konta-context-icon{color:var(--k-text);background:var(--k-soft);border:1px solid var(--k-line);}
+.module-workspace :is(.contact-table,.workspace-record-list) .contact-name{color:var(--k-text);font-weight:600;}
+.module-workspace :is(.contact-table,.workspace-record-list) .contact-name:hover{color:var(--k-green-dark);}
+.module-workspace .contact-table thead th{font-size:12px;letter-spacing:.2px;}
+.module-workspace :is(.contact-sheet,.workspace-card-list,.contact-table-wrap){border-radius:var(--k-radius);}
+
+@media(max-width:720px){
+    /* Home on phones: two compact columns instead of a 2,500px single column. */
+    .konta-module-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+    .konta-module-card{min-height:0;padding:14px;}
+    .konta-card-featured{padding-left:14px;}
+    .konta-card-top{margin-bottom:10px;}
+    .konta-module-card .konta-module-icon{width:36px;height:36px;}
+    .konta-module-card .konta-module-icon svg{width:20px;height:20px;}
+    .konta-module-card h2{margin:0 0 4px;font-size:15px;line-height:1.3;}
+    .konta-module-card>p{display:none;}
+    .konta-card-foot{margin-top:auto;padding-top:8px;}
+    .konta-card-foot>span:last-child{display:none;}
+    .konta-card-featured .konta-open{padding:3px 7px;font-size:11px;}
+
+    /* Record lists: compact cards that skip empty values and the redundant company column. */
+    .module-workspace .workspace-record-list tbody{gap:8px;}
+    .module-workspace .workspace-record-list tbody tr{position:relative;padding:4px 14px 8px;border-radius:var(--k-radius);box-shadow:var(--k-shadow);}
+    .module-workspace .workspace-record-list td{grid-template-columns:minmax(84px,.55fr) minmax(0,1.45fr);padding:5px 0;border:0;font-size:14px;}
+    .module-workspace .workspace-record-list td::before{font-size:12px;}
+    .module-workspace .workspace-record-list td.workspace-record-title{padding:12px 40px 6px 0;}
+    .module-workspace .workspace-record-list td>:is(.contact-tag,.workspace-status){justify-self:start;}
+    .module-workspace .workspace-record-list td.konta-empty-cell,
+    .module-workspace .workspace-record-list.konta-single-company td.konta-company-cell{display:none;}
+    .module-workspace .workspace-record-list td.record-edit-actions{display:flex;justify-content:flex-end;width:auto!important;margin-top:6px;padding:6px 0 0;border-top:1px solid var(--k-line);}
+    .module-workspace .workspace-record-list td.record-edit-actions .record-edit-link{min-height:40px;margin-left:0;}
+    .module-workspace .workspace-record-list td.record-edit-actions::before{display:none;}
+
+    /* Order totals: the total reads first; the estimated commission is secondary. */
+    .module-workspace .quotation-totals dd{font-variant-numeric:tabular-nums;}
+}
+
+@media(max-width:900px){
+    /* Editable product lines: one card per line instead of a sideways-scrolling table. */
+    .module-workspace .workspace-scroll-table:has(> .konta-product-lines:not(.konta-readonly-lines)){overflow:visible;border:0;background:transparent;}
+    .module-workspace .workspace-scroll-table:has(> .konta-product-lines:not(.konta-readonly-lines))::after{display:none;}
+    .module-workspace .konta-product-lines:not(.konta-readonly-lines){display:block;min-width:0;width:100%;}
+    .module-workspace .konta-product-lines:not(.konta-readonly-lines) thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+    .module-workspace .konta-product-lines:not(.konta-readonly-lines) tbody{display:grid;gap:10px;}
+    .module-workspace .konta-product-lines:not(.konta-readonly-lines) tbody tr{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;padding:14px;border:1px solid var(--k-line);border-radius:var(--k-radius);background:var(--k-surface);box-shadow:var(--k-shadow);}
+    .module-workspace .konta-product-lines:not(.konta-readonly-lines) td{display:grid;gap:4px;width:auto!important;min-width:0;max-width:none;padding:0;border:0;text-align:left;white-space:normal;}
+    .module-workspace .konta-product-lines:not(.konta-readonly-lines) td[data-column-label]::before{content:attr(data-column-label);color:var(--k-muted);font-size:12px;font-weight:500;}
+    .module-workspace .konta-product-lines:not(.konta-readonly-lines) td:first-child{grid-column:1/-1;padding-right:48px;}
+    .module-workspace .konta-product-lines:not(.konta-readonly-lines) td:first-child::before{font-weight:600;color:var(--k-text);}
+    .module-workspace .konta-product-lines:not(.konta-readonly-lines) td:is(.contact-row-action,:last-child:has(> button)){position:absolute;top:10px;right:10px;display:block;}
+    .module-workspace .konta-product-lines:not(.konta-readonly-lines) td:is(.contact-row-action,:last-child:has(> button))::before{display:none;}
+    .module-workspace .konta-product-lines:not(.konta-readonly-lines) td :is(input,select,.searchable-select){width:100%;min-width:0;max-width:none;}
+    .module-workspace .konta-product-lines:not(.konta-readonly-lines) td.quotation-money{align-self:end;font-variant-numeric:tabular-nums;font-weight:600;}
+    .module-workspace .konta-product-lines:not(.konta-readonly-lines) td[data-line-total]{font-size:16px;}
+}
+@media(min-width:721px) and (max-width:900px){
+    .module-workspace .konta-product-lines:not(.konta-readonly-lines) tbody tr{grid-template-columns:repeat(4,minmax(0,1fr));}
+}
+
+@media(max-width:360px){
+    .konta-module-grid{gap:8px;}
+    .konta-module-card{padding:12px;}
+}
