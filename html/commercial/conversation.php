@@ -5,6 +5,7 @@ $chatInitial=mb_strtoupper(mb_substr(trim($chatPeer),0,1));
 ?>
 <div class="demo-chat" data-demo-chat data-url="<?= $e($base.'/conversacion-demo.php?'.http_build_query(['side'=>$chatSide,'request'=>$chatId])) ?>" data-side="<?= $chatSide ?>" data-actor="<?= (int)$user['id'] ?>" data-csrf="<?= $e($_SESSION['auth_csrf']) ?>">
     <header class="demo-chat-heading"><span class="chat-peer-avatar" aria-hidden="true"><?= $e($chatInitial) ?></span><div class="chat-peer-info"><h2><?= $e($chatPeer) ?></h2><p>Solicitud #<?= $chatId ?> · Conversación privada</p></div><span class="chat-connection" data-chat-connection aria-live="polite">Conectando…</span></header>
+    <p class="chat-draft-context" data-chat-context-note <?= empty($chatContextDraft)?'hidden':'' ?> data-chat-prefill="<?= $e($chatContextDraft??'') ?>">El paso se agregó a tu mensaje. Describe lo que necesitas y pulsa Enviar.</p>
     <button type="button" class="site-button button-outline chat-older" data-chat-older hidden>Ver mensajes anteriores</button>
     <div class="chat-feed-wrap"><div class="demo-chat-feed" data-chat-feed role="log" tabindex="0" aria-label="Mensajes de la solicitud" aria-live="polite" aria-relevant="additions"><p class="chat-empty">Abre esta pestaña para consultar la conversación.</p></div><button type="button" class="chat-new-messages" data-chat-new hidden aria-live="polite">Nuevos mensajes ↓</button></div>
     <div class="chat-error" data-chat-error role="alert" hidden></div>

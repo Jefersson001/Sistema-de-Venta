@@ -39,6 +39,15 @@ const {spawn}=require('node:child_process');
   }
   await ev('document.querySelector("[data-request-tab=datos]").click();document.querySelector("[data-request-tab=preparacion]").click()');
   assert.equal(await ev('document.querySelector("[data-request-panel=preparacion]").hidden'),false,'Client preparation tab not interactive.');
+  await ev('document.querySelector("[data-chat-text]").value="Tengo una consulta sobre mi negocio.";document.querySelector("[data-chat-text]").dispatchEvent(new Event("input",{bubbles:true}))');
+  const beforeHelp=await ev('fetch(document.querySelector("[data-demo-chat]").dataset.url).then(r=>r.json()).then(d=>d.messages.length)');
+  await ev('document.querySelector("[data-demo-help]").click()');
+  assert.equal(await ev('document.querySelector("[data-request-panel=seguimiento]").hidden'),false,'Help did not open the request conversation.');
+  assert.equal(await ev('document.querySelector("[data-chat-text]").value.includes("Cajas y bancos")&&document.querySelector("[data-chat-text]").value.includes("Tengo una consulta")'),true,'Help lost context or an existing draft.');
+  assert.equal(await ev('fetch(document.querySelector("[data-demo-chat]").dataset.url).then(r=>r.json()).then(d=>d.messages.length)'),beforeHelp,'Opening help sent a message without user action.');
+  await ev('document.querySelector("[data-chat-send]").click()');await until('document.querySelector("[data-chat-text]").value===""&&!document.querySelector("[data-chat-send]").disabled');
+  assert.equal(await ev('fetch(document.querySelector("[data-demo-chat]").dataset.url).then(r=>r.json()).then(d=>d.messages.at(-1).body.includes("Cajas y bancos"))'),true,'Help message lost its step when sent.');
+  await ev('document.querySelector("[data-request-tab=preparacion]").click()');
   await ev('document.querySelector("[data-setup-add]").click();document.querySelector("[data-field=name]").value="Caja desde portal cliente";document.querySelector(".setup-step-form").requestSubmit()');
   await until('document.readyState==="complete"&&location.search.includes("saved=1")&&location.pathname.endsWith("/portal-demo.php")');
   assert.equal(await ev('location.search.includes("tab=preparacion")'),true,'Client save left preparation tab.');

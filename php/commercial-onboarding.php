@@ -168,7 +168,11 @@ function demoSetupSave(PDO $db,int $request,int $version,int $admin,string $acti
         }else throw new InvalidArgumentException('Acción no disponible.');
         $db->prepare('INSERT INTO commercial_demo_setup(request_id,mode,version,updated_by) VALUES(?,?,1,?) ON DUPLICATE KEY UPDATE mode=VALUES(mode),version=version+1,updated_by=VALUES(updated_by)')->execute([$request,$mode,$admin]);
         $db->prepare('INSERT INTO commercial_demo_setup_activity(request_id,actor_side,actor_id,action_key,step_key) VALUES(?,?,?,?,?)')->execute([$request,$portalClient===null?'admin':'client',$portalClient??$admin,$action,in_array($action,['step','reopen'],true)?$step:null]);
-        $result=demoSetupState($db,$request);$db->commit();return $result;
+        $result=demoSetupState($db,$request);
+        if($action==='assignment')commercialWorkflowNotice($db,$request,'client','assignment_updated','assignment:'.$result['version'],$assignee==='client'?'Administración te asignó la configuración del ambiente. Continúa con el asistente desde tu solicitud.':'Administración se encargará de configurar y activar tu ambiente. Puedes consultar el avance desde tu solicitud.');
+        if($portalClient!==null&&$action==='step'&&count(array_intersect(array_keys($steps),array_keys($result['steps'])))===count($steps))
+            commercialWorkflowNotice($db,$request,'admin','configuration_ready','configuration-ready:'.$result['version'],'El cliente completó la configuración de su ambiente. Ya puedes revisar su avance; el cliente validará y activará su demostración.');
+        $db->commit();return $result;
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
     finally{$db->exec('SET @nexo_company_id='.($context['company_id']===null?'NULL':(int)$context['company_id']).', @nexo_actor_id='.($context['actor_id']===null?'NULL':(int)$context['actor_id']));}
 }

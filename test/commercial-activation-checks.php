@@ -41,6 +41,7 @@ $activationMigration($db);provisionCheck(demoActivationRecord($db,$id)===$activa
 provisionCheck(array_values(array_filter(json_decode($live,true)['phases'],static fn($p)=>$p['current']))[0]['key']==='active','Activated demo did not update progress bar.');
 [, $portalHtml]=authTestRequest($s,'/portal-demo.php?request='.$id,$cookies['client']);provisionCheck(str_contains($portalHtml,'data-system-access'),'Activated request has no client login button.');
 $notices=commercialChatNotifications($db,'client',(int)$account['id']);$activationNotices=array_filter($notices['items'],static fn($item)=>$item['request_id']===$id&&str_contains($item['preview'],'está activa'));provisionCheck((bool)$activationNotices,'Activation notice missing from portal bell.');
+require __DIR__.'/commercial-demo-support-checks.php';
 $db->prepare("UPDATE platform_licenses SET ends_on='2020-01-01' WHERE organization_id=?")->execute([$env['organization_id']]);
 [, $live]=authTestRequest($s,'/estado-solicitud-demo.php?side=client&request='.$id,$cookies['client']);provisionCheck(json_decode($live,true)['access']===false,'Expiry did not hide portal access.');
 [, $loginPage]=authTestRequest($s,'/login.php',$cookies['erpclient']);[$loginCode,$loginPage]=authTestRequest($s,'/login.php',$cookies['erpclient'],['csrf'=>authTestToken($loginPage),'login'=>'demo.admin','password'=>$password]);provisionCheck($loginCode===403&&str_contains($loginPage,'venció'),'Expired demo logged in.');

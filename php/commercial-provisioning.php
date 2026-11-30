@@ -104,8 +104,8 @@ function commercialPrepareEnvironment(PDO $db,int $request,int $version,array $i
             ->execute([$org,json_encode($snapshot,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
         $db->prepare('UPDATE commercial_demo_requests SET version=version+1,updated_at=?,last_admin_activity=? WHERE id=?')->execute([commercialNow(),commercialNow(),$request]);
         $db->prepare('INSERT INTO commercial_demo_events(request_id,status,message) VALUES(?,?,?)')
-            ->execute([$request,'approved','Estamos preparando tu ambiente de demostración. Te avisaremos cuando el acceso esté habilitado.']);
-        commercialChatSystemEvent($db,(int)$db->lastInsertId());
+            ->execute([$request,'approved',$setupPreference==='client'?'Tu ambiente está preparado. Continúa con Configurar mi ambiente desde tu solicitud para completar los pasos del asistente.':'Tu ambiente está preparado. Administración completará la configuración y activación. Puedes consultar su avance desde tu solicitud.']);
+        commercialChatSystemEvent($db,(int)$db->lastInsertId(),'environment_ready','client','environment-ready');
         $result=commercialEnvironment($db,$request);$db->commit();return $result;
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();if($e instanceof PDOException&&(int)($e->errorInfo[1]??0)===1062)throw new InvalidArgumentException('El usuario ya existe o la solicitud cambió. Recarga para comprobar el ambiente.');throw $e;}
     finally {$db->exec('SET @nexo_company_id='.($previousContext['company_id']===null?'NULL':(int)$previousContext['company_id']).', @nexo_actor_id='.($previousContext['actor_id']===null?'NULL':(int)$previousContext['actor_id']));}

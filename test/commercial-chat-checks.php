@@ -3,6 +3,8 @@
 require_once dirname(__DIR__).'/php/commercial-chat.php';
 $clientChat='/conversacion-demo.php?side=client&request='.$lead['id'];
 $adminChat='/conversacion-demo.php?side=admin&request='.$lead['id'];
+$initialAdminUnread=(int)(commercialChatUnread($db,'admin',$commercialAdmin,[(int)$lead['id']])[$lead['id']]??0);
+portalCheck($initialAdminUnread===1,'New request did not notify administration.');
 portalCheck(authTestRequest($server,$clientChat,$cookies['guest'])[0]===401,'Guest reached chat.');
 portalCheck(authTestRequest($server,$adminChat,$cookies['erpadmin'])[0]===401,'ERP admin reached commercial chat.');
 portalCheck(authTestRequest($server,$clientChat,$cookies['two'])[0]===404,'Other client read chat.');
@@ -16,7 +18,7 @@ portalCheck(authTestRequest($server,$clientChat,$cookies['two'],$chatPost)[0]===
 [$code,$sent]=authTestRequest($server,$clientChat,$cookies['one'],$chatPost);portalCheck($code===200,'Client could not send.');$sentId=json_decode($sent,true)['id'];
 [, $retry]=authTestRequest($server,$clientChat,$cookies['one'],$chatPost);portalCheck(json_decode($retry,true)['id']===$sentId,'Message retry duplicated.');
 portalCheck(authTestRequest($server,$clientChat,$cookies['one'],array_replace($chatPost,['message'=>'changed']))[0]===409,'Changed retry accepted.');
-portalCheck((int)(commercialChatUnread($db,'admin',$commercialAdmin,[(int)$lead['id']])[$lead['id']]??0)===1,'Admin unread missing.');
+portalCheck((int)(commercialChatUnread($db,'admin',$commercialAdmin,[(int)$lead['id']])[$lead['id']]??0)===$initialAdminUnread+1,'Admin unread missing.');
 [, $adminChatPage]=authTestRequest($server,'/solicitudes-demo.php?request='.$lead['id'],$cookies['admin']);$adminCsrf=authTestToken($adminChatPage);
 portalCheck(authTestRequest($server,$adminChat,$cookies['admin'],['csrf'=>$adminCsrf,'action'=>'read','last_id'=>$sentId])[0]===200,'Read receipt failed.');
 portalCheck(commercialChatUnread($db,'admin',$commercialAdmin,[(int)$lead['id']])===[],'Read did not clear unread.');

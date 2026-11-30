@@ -19,6 +19,14 @@
             }
             const firstAccess=document.querySelector('[data-demo-first-access]');if(firstAccess){firstAccess.hidden=!data.access;if(!data.access)firstAccess.open=false;}
             document.querySelectorAll('[data-license-status]').forEach(label=>{if(data.license_label)label.textContent=data.license_label;});
+            const demoTime=document.querySelector('[data-demo-time]');if(demoTime){
+                demoTime.hidden=!data.demo_time?.visible;
+                if(data.demo_time){const time=data.demo_time;demoTime.querySelector('[data-demo-time-label]').textContent=time.label;
+                    demoTime.querySelector('[data-demo-time-end]').textContent=time.ends_on?'Vence: '+time.ends_on.split('-').reverse().join('/'):'';
+                    demoTime.querySelector('[data-demo-renewal]').hidden=!time.can_request||time.requested;
+                    demoTime.querySelector('[data-demo-renewal-sent]').hidden=!time.requested;
+                }
+            }
             const notice=document.querySelector('[data-demo-next-step]');if(notice&&data.next_step){
                 notice.querySelector('[data-next-title]').textContent=data.next_step.title;
                 notice.querySelector('[data-next-message]').textContent=data.next_step.message;

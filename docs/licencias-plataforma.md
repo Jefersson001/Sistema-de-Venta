@@ -147,3 +147,15 @@ C:\xampp\php\php.exe test/commercial-provisioning.php --onboarding --activation
 ```
 
 Incluye creación, configuración, revisión, pendientes, usuario inactivo, autorización, CSRF, confirmaciones, datos modificados tras revisión, fallo forzado con rollback, activación real en Chrome a cuatro anchos, fechas inclusivas, auditoría, reenvío sin extender vigencia, acceso del portal, vencimiento y renovación por el dueño.
+
+## Avisos, vigencia y ayuda del portal
+
+La campanita utiliza el historial de conversación con avisos dirigidos al rol correspondiente: nuevas solicitudes para administración, ambiente preparado y cambio de responsable para el cliente, configuración terminada por el cliente para revisión administrativa y activación para la otra parte. Los avisos de aprobación y rechazo existentes se conservan. Leer una conversación marca sus avisos como leídos; abrir una campanita no los borra. Los reintentos no generan avisos duplicados.
+
+El cliente ve los días restantes de su demostración y la fecha final. El último día cuenta como un día disponible, hasta finalizar la fecha en Venezuela. Una demo futura informa cuándo comienza y una vencida muestra su fecha de vencimiento. Antes de activar, este bloque permanece oculto; la duración aprobada se consulta en Preparación del ambiente.
+
+**Solicitar renovación** registra un mensaje del cliente en su conversación y avisa a administración. Requiere una sesión vigente, pertenencia de la solicitud y CSRF. Solo se admite para una demo con vigencia definida, activa, vencida o suspendida. Se conserva una solicitud por período de inicio/fin; repetir el envío devuelve la solicitud existente. No modifica la licencia, no cobra ni habilita acceso: el dueño procesa la renovación desde Ajustes → Licencias. Después de una nueva vigencia puede registrarse otra solicitud.
+
+**Necesito ayuda**, disponible en los pasos del asistente del cliente y su revisión final, abre la conversación de esa misma solicitud y prepara un mensaje con el paso. Conserva el borrador que ya exista y requiere pulsar Enviar. Si el borrador no tiene espacio suficiente, se mantiene íntegro y se muestra el contexto por separado. Los enlaces directos solo aceptan pasos pertenecientes al ambiente del cliente; no aceptan texto arbitrario ni solicitudes ajenas.
+
+La migración aditiva `20261130022443_avisos_y_renovacion_portal.php` incorpora destinatario, tipo y clave de aviso a la conversación global, con una clave única por solicitud para los reintentos y las renovaciones. No altera mensajes anteriores ni agrega tablas operativas multiempresa. Las pruebas comprueban actualización con historia previa y ejecución repetida, avisos por rol, ayuda desde el navegador, cuenta regresiva, propiedad/CSRF de renovaciones y conservación de la licencia.

@@ -22,6 +22,9 @@ try{
     $db->exec('DROP TABLE IF EXISTS commercial_chat_reads,commercial_chat_messages');
     $db->prepare('INSERT INTO commercial_demo_events(request_id,status,message) VALUES(?,?,?)')->execute([$legacyId,'new','Legacy shared history']);
     $chatMigration=require dirname(__DIR__).'/php/migrations/versioned/20261128162513_conversaciones_portal_comercial.php';$chatMigration($db);$chatMigration($db);
+    $beforeWorkflow=$db->query('SELECT * FROM commercial_chat_messages ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+    $workflowMigration=require dirname(__DIR__).'/php/migrations/versioned/20261130022443_avisos_y_renovacion_portal.php';$workflowMigration($db);$workflowMigration($db);
+    foreach($beforeWorkflow as $oldMessage){$message=$db->query('SELECT * FROM commercial_chat_messages WHERE id='.(int)$oldMessage['id'])->fetch();foreach($oldMessage as $column=>$value)portalCheck($message[$column]===$value,'Workflow migration changed previous conversation data.');}
     portalCheck((int)$db->query("SELECT COUNT(*) FROM commercial_chat_messages WHERE body LIKE '%Legacy shared history%'")->fetchColumn()===1,'Chat migration did not preserve old shared history exactly once.');
     portalCheck(str_starts_with((string)$db->query('SELECT DATABASE()')->fetchColumn(),'nexo_auth_test_'),'Migration fixture is not isolated.');
     $oldData=$db->query('SELECT id,request_key,payload_hash,requirements,status FROM commercial_demo_requests ORDER BY id')->fetchAll();

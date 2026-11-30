@@ -9,9 +9,9 @@ function commercialChatRequest(PDO $db,int $request,string $side,int $actor): ar
     return $row;
 }
 function commercialChatUnreadCondition(string $side): string {
-    // Decisions are shared system events, not human messages. Only their owner
-    // receives them; administrators should not be notified of their own actions.
-    return $side==='client'?"(m.sender_type=? OR (m.sender_type='system' AND EXISTS (SELECT 1 FROM commercial_demo_events e WHERE e.id=m.event_id AND e.status IN ('approved','rejected'))))":'m.sender_type=?';
+    if(!in_array($side,['client','admin'],true))throw new InvalidArgumentException('Canal no válido.');
+    $legacy=$side==='client'?"(m.recipient_side IS NULL AND EXISTS (SELECT 1 FROM commercial_demo_events e WHERE e.id=m.event_id AND e.status IN ('approved','rejected')))":'0';
+    return "(m.sender_type=? OR (m.sender_type='system' AND (m.recipient_side='$side' OR $legacy)))";
 }
 function commercialChatUnread(PDO $db,string $side,int $actor,array $ids): array {
     if(!$ids)return [];
@@ -28,12 +28,13 @@ function commercialChatNotifications(PDO $db,string $side,int $actor): array {
     $q=$db->prepare('SELECT m.request_id,COUNT(*) AS quantity,MAX(m.id) AS latest_id'.$from.' GROUP BY m.request_id ORDER BY latest_id DESC LIMIT 12');$q->execute($params);$groups=$q->fetchAll();$items=[];
     if($groups){
         $ids=array_map(static fn($group)=>(int)$group['latest_id'],$groups);
-        $q=$db->query('SELECT m.id,m.sender_type,m.sender_name,m.body,m.created_at,d.business_name,e.status AS event_status FROM commercial_chat_messages m JOIN commercial_demo_requests d ON d.id=m.request_id LEFT JOIN commercial_demo_events e ON e.id=m.event_id WHERE m.id IN ('.implode(',',$ids).')');$messages=[];
+        $q=$db->query('SELECT m.id,m.sender_type,m.sender_name,m.body,m.created_at,m.notice_kind,d.business_name,e.status AS event_status FROM commercial_chat_messages m JOIN commercial_demo_requests d ON d.id=m.request_id LEFT JOIN commercial_demo_events e ON e.id=m.event_id WHERE m.id IN ('.implode(',',$ids).')');$messages=[];
         foreach($q->fetchAll() as $message)$messages[(int)$message['id']]=$message;
         foreach($groups as $group){
-            $message=$messages[(int)$group['latest_id']];$kind=$message['sender_type']==='system'?$message['event_status']:'message';
-            $preview=$message['body'];if(in_array($kind,['approved','rejected'],true))$preview=preg_replace('/^(approved|rejected):?\s*/','',$preview);
-            $items[]=['request_id'=>(int)$group['request_id'],'count'=>(int)$group['quantity'],'kind'=>$kind,'name'=>$kind==='approved'?'Demostración aprobada':($kind==='rejected'?'Demostración rechazada':($side==='admin'?$message['business_name']:$message['sender_name'])),'preview'=>mb_substr($preview,0,140),'created_at'=>$message['created_at']];
+            $message=$messages[(int)$group['latest_id']];$kind=$message['notice_kind']??($message['sender_type']==='system'?$message['event_status']:'message');
+            $preview=$message['body'];if($message['sender_type']==='system')$preview=preg_replace('/^(new|approved|rejected|contacted|scheduled):?\s*/','',$preview);
+            $titles=['approved'=>'Demostración aprobada','rejected'=>'Demostración rechazada','request_received'=>'Nueva solicitud por revisar','environment_ready'=>'Tu ambiente está preparado','assignment_updated'=>'Responsable de configuración confirmado','configuration_ready'=>'Configuración lista para revisar','demo_active'=>'Demostración activa','renewal_requested'=>'Solicitud de renovación'];
+            $items[]=['request_id'=>(int)$group['request_id'],'count'=>(int)$group['quantity'],'kind'=>$kind,'name'=>$titles[$kind]??($side==='admin'?$message['business_name']:$message['sender_name']),'preview'=>mb_substr($preview,0,140),'created_at'=>$message['created_at']];
         }
     }
     return ['total'=>$total,'items'=>$items];

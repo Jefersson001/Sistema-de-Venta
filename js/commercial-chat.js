@@ -34,6 +34,19 @@
     window.addEventListener('pagehide',rememberDraft);
     window.addEventListener('storage',event=>{if(event.key===draftKey&&event.newValue===null){text.value='';pending=null;resizeComposer();}});
     document.addEventListener('commercial-chat-logout',()=>{text.value='';pending=null;resizeComposer();});
+    const contextNote=root.querySelector('[data-chat-context-note]');
+    const addHelpContext=body=>{
+        if(!body||!contextNote)return;
+        const combined=text.value.includes(body)?text.value:(text.value?body+'\n\n'+text.value:body);
+        contextNote.hidden=false;
+        if(combined.length>2000){contextNote.textContent='Tu borrador no tiene espacio para agregar el paso. Conservamos el texto. Contexto: '+body;return;}
+        text.value=combined;text.dispatchEvent(new Event('input',{bubbles:true}));contextNote.textContent='El paso se agregó a tu mensaje. Describe lo que necesitas y pulsa Enviar.';
+    };
+    if(contextNote?.dataset.chatPrefill)addHelpContext(contextNote.dataset.chatPrefill);
+    document.addEventListener('click',event=>{
+        const link=event.target.closest('[data-demo-help]'),tab=document.querySelector('[data-request-tab="seguimiento"]');if(!link||!tab)return;
+        event.preventDefault();tab.click();addHelpContext(link.dataset.demoHelp);text.focus({preventScroll:true});resizeComposer();
+    });
     const ids=new Set();
     const visible=()=>!document.hidden&&!root.closest('[data-request-panel]').hidden;
     const fail=message=>{error.textContent=message;error.hidden=false;};
@@ -109,7 +122,7 @@
         const body=text.value.trim();if(!body){fail('Escribe un mensaje antes de enviar.');text.focus();return;}
         if(!pending||pending.body!==body)pending={body,key:crypto.randomUUID().replaceAll('-','')};rememberDraft();
         sending=true;send.disabled=true;sendLabel.textContent='Enviando…';send.setAttribute('aria-label','Enviando mensaje');text.readOnly=true;
-        try{await api({action:'send',message:pending.body,client_key:pending.key},true);text.value='';resizeComposer();pending=null;storage.remove(draftKey);error.hidden=true;await refresh();feed.scrollTop=feed.scrollHeight;clearNew();}
+        try{await api({action:'send',message:pending.body,client_key:pending.key},true);text.value='';resizeComposer();pending=null;storage.remove(draftKey);error.hidden=true;if(contextNote)contextNote.hidden=true;await refresh();feed.scrollTop=feed.scrollHeight;clearNew();}
         catch(e){fail(e.message);}finally{sending=false;send.disabled=stopped;sendLabel.textContent='Enviar';send.setAttribute('aria-label','Enviar mensaje');text.readOnly=false;}
     });
     older.addEventListener('click',async()=>{

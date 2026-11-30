@@ -26,6 +26,6 @@
 <form class="setup-validation-form" action="<?= $base ?>/configurar-demo-cliente.php?request=<?= $id ?>&amp;step=final" method="post"><input type="hidden" name="csrf" value="<?= $e($_SESSION['auth_csrf']) ?>"><input type="hidden" name="action" value="validate"><button class="site-button button-outline" type="submit">Volver a validar</button></form>
 <?php endif; ?>
 <?php endif; ?>
-<?php require __DIR__.'/setup-reopen.php'; ?>
+<?php require __DIR__.'/setup-help.php';require __DIR__.'/setup-reopen.php'; ?>
 <?php if(($assignment['configured_by']??'admin')==='client'): ?><a class="site-button button-outline" href="<?= $e(demoSetupPageUrl($id,'',true,true)) ?>">Volver al resumen</a><?php endif; ?>
 </section>

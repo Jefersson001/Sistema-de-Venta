@@ -5,10 +5,11 @@ require_once __DIR__.'/ui-icons.php';
 require_once __DIR__.'/commercial-chat.php';
 require_once __DIR__.'/commercial-account-services.php';
 require_once __DIR__.'/commercial-onboarding-controller.php';
+require_once __DIR__.'/commercial-demo-support.php';
 
 function renderCommercialPortal(): void {
     authStartSession();authPrivacyHeaders();$unread=[];$errors=[];$input=[];$user=null;$rows=[];$events=[];$pages=1;$current=1;
-    $counts=array_fill_keys(array_keys(commercialStatuses()),0);$total=0;$canRequest=false;$blockedRequest=null;$hasApprovedDemo=false;
+    $counts=array_fill_keys(array_keys(commercialStatuses()),0);$total=0;$canRequest=false;$blockedRequest=null;$hasApprovedDemo=false;$chatContextDraft='';
     $requestDetail=null;$detailEvents=[];$detailRequested=isset($_GET['request'])&&($_GET['section']??'')!=='cuenta';
     $detailTab=in_array($_GET['tab']??'',['seguimiento','preparacion','licencia'],true)?$_GET['tab']:'datos';$clientEnvironmentPanel=null;$clientDemoEnvironment=null;$clientInitialPassword=null;$clientSetupAssignment=null;
     $status=is_string($_GET['status']??null)&&isset(commercialStatuses()[$_GET['status']])?$_GET['status']:'';
@@ -31,6 +32,12 @@ function renderCommercialPortal(): void {
                 commercialPortalSession($account);header('Location: '.authBasePath().'/portal-demo.php',true,303);return;
             }
             if(!$user){header('Location: '.authBasePath().'/portal-demo.php?view=login',true,303);return;}
+            if($action==='renewal'){
+                $renewalId=filter_var($_POST['request']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);if(!$renewalId)throw new InvalidArgumentException('Solicitud no disponible.',403);
+                $renewal=commercialDemoRequestRenewal($db,(int)$renewalId,(int)$user['id']);
+                $_SESSION['portal_success']=$renewal['created']?'Tu solicitud de renovación quedó registrada. Administración te responderá en la conversación.':'Ya tienes una solicitud de renovación registrada para esta vigencia.';
+                header('Location: '.authBasePath().'/portal-demo.php?request='.$renewalId.'&tab=seguimiento',true,303);return;
+            }
             if($action==='profile'){commercialUpdateProfile($db,(int)$user['id'],$_POST);$_SESSION['portal_success']='Datos actualizados.';header('Location: '.authBasePath().'/portal-demo.php?section=cuenta',true,303);return;}
             if($action==='request'){
                 $key=$_POST['request_key']??null;
@@ -77,6 +84,10 @@ function renderCommercialPortal(): void {
         if($clientDemoEnvironment)$clientSetupAssignment=demoSetupAssignment($db,(int)$requestDetail['id']);
         if($clientDemoEnvironment&&platformLicenseStatus($clientDemoEnvironment)==='active')$clientInitialPassword=commercialDemoInitialPassword($db,$clientDemoEnvironment);
         if($clientDemoEnvironment&&demoClientSetupVisible($db,(int)$requestDetail['id'],(int)$user['id']))$clientEnvironmentPanel=renderDemoSetup(true,(int)$requestDetail['id'],true);
+        if($clientDemoEnvironment&&is_string($_GET['help_step']??null)){
+            $helpSteps=demoSetupSteps($clientDemoEnvironment);$helpSteps['final']=['name'=>'Revisión final'];
+            if(isset($helpSteps[$_GET['help_step']])){$chatContextDraft='Necesito ayuda con el paso «'.$helpSteps[$_GET['help_step']]['name'].'» de mi demostración. Solicitud #'.$requestDetail['id'].'.';$detailTab='seguimiento';}
+        }
     }
     if(!$clientEnvironmentPanel&&$detailTab==='preparacion')$detailTab='datos';
     if(!$clientDemoEnvironment&&$detailTab==='licencia')$detailTab='datos';

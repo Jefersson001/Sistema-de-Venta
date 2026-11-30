@@ -112,7 +112,7 @@ function demoActivate(PDO $db,int $request,int $admin,array $input,?int $portalC
         $db->prepare("INSERT INTO platform_license_history(organization_id,actor_id,event,snapshot_json) VALUES(?,NULL,'demo_activated',?)")->execute([$env['organization_id'],json_encode($snapshot,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
         $db->prepare('UPDATE commercial_demo_requests SET version=version+1,updated_at=?,last_admin_activity=? WHERE id=?')->execute([commercialNow(),commercialNow(),$request]);
         $message='Tu demostración está activa desde '.$start.' hasta '.$end.'. Ya puedes acceder al sistema desde esta solicitud con las credenciales que te entregó administración.';
-        $db->prepare("INSERT INTO commercial_demo_events(request_id,status,message) VALUES(?,'approved',?)")->execute([$request,$message]);commercialChatSystemEvent($db,(int)$db->lastInsertId());
+        $db->prepare("INSERT INTO commercial_demo_events(request_id,status,message) VALUES(?,'approved',?)")->execute([$request,$message]);commercialChatSystemEvent($db,(int)$db->lastInsertId(),'demo_active',$portalClient===null?'client':'admin','demo-active');
         $mail=commercialPlatformMail($db);if($mail['enabled'])commercialMailQueue($db,'demo-activated:'.$request,$r['email'],'Konta · Tu demostración está activa',"Hola, ".$r['full_name'].".\n\n".$message."\n\n".$mail['public_url'].'/portal-demo.php?request='.$request);
         $result=demoActivationRecord($db,$request);$db->commit();return $result;
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}

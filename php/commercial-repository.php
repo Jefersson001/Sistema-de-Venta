@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/connection.php';
 require_once __DIR__.'/commercial-content.php';
 require_once __DIR__.'/commercial-platform-mail.php';
+require_once __DIR__.'/commercial-workflow-notices.php';
 function commercialText(mixed $value,int $max,bool $required=false): string {
     if(!is_string($value)||mb_strlen($value)>$max||str_contains($value,"\0"))throw new InvalidArgumentException('Revisa la longitud y el formato de los campos.');
     $value=trim($value);if($required&&$value==='')throw new InvalidArgumentException('Completa los campos obligatorios.');return $value;
@@ -45,7 +46,7 @@ function commercialSaveDemo(PDO $db,array $data,string $key,string $ip,?int $own
         $db->prepare('UPDATE commercial_demo_rate_limits SET hits=?,window_started=? WHERE bucket=?')->execute([$hits+1,$expired?$now->format('Y-m-d H:i:s'):$limit['window_started'],$bucket]);
         $fields=array_keys($data);$q=$db->prepare('INSERT INTO commercial_demo_requests (request_key,payload_hash,'.implode(',',$fields).',consented_at,internal_notes,updated_at) VALUES ('.implode(',',array_fill(0,count($fields)+5,'?')).')');$q->execute(array_merge([$key,$hash],array_values($data),[$now->format('Y-m-d H:i:s'),'',$now->format('Y-m-d H:i:s')]));
         $id=(int)$db->lastInsertId();
-        if($owner!==null){$db->prepare('INSERT INTO commercial_demo_events(request_id,status,message) VALUES(?,?,?)')->execute([$id,'new','Recibimos tu solicitud de demostración.']);commercialChatSystemEvent($db,(int)$db->lastInsertId());commercialNotifyDemo($db,$id,'new');}
+        if($owner!==null){$db->prepare('INSERT INTO commercial_demo_events(request_id,status,message) VALUES(?,?,?)')->execute([$id,'new','Recibimos tu solicitud de demostración.']);commercialChatSystemEvent($db,(int)$db->lastInsertId(),'request_received','admin','request-created');commercialNotifyDemo($db,$id,'new');}
         $db->commit();return $id;
     }catch(Throwable $e){
         if($db->inTransaction())$db->rollBack();
@@ -81,6 +82,7 @@ function commercialUpdateDemo(PDO $db,array $input,int $actor): void {
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
 
-function commercialChatSystemEvent(PDO $db,int $event): void {
+function commercialChatSystemEvent(PDO $db,int $event,?string $kind=null,?string $recipient=null,?string $key=null): void {
     $q=$db->prepare("INSERT IGNORE INTO commercial_chat_messages(request_id,sender_type,sender_id,sender_name,body,event_id,created_at) SELECT request_id,'system',0,'Konta',CONCAT(status,IF(message='','',CONCAT(': ',message))),id,created_at FROM commercial_demo_events WHERE id=?");$q->execute([$event]);
+    if($kind!==null)$db->prepare('UPDATE commercial_chat_messages SET notice_kind=?,recipient_side=?,notice_key=? WHERE event_id=?')->execute([$kind,$recipient,$key,$event]);
 }
