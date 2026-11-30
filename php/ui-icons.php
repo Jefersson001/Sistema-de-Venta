@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 function kontaIcon(string $name,string $class=''): string {
     $paths=[
+        'tutorials'=>'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4V8Z"/>',
         'dashboard'=>'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="11" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="18" width="7" height="3" rx="1"/>',
         'contactos'=>'<circle cx="9" cy="8" r="3"/><path d="M3 21v-3a5 5 0 0 1 10 0v3m3-16a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5"/>',
         'inventario'=>'<path d="m12 3 9 5v10l-9 5-9-5V8l9-5Zm-9 5 9 5 9-5M12 13v10M7.5 5.5l9 5v4"/>',

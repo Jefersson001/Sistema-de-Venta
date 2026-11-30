@@ -7,6 +7,7 @@ function privateUploadDirectory(string $kind): string
     $environment = match ($kind) {
         'contacts' => 'NEXO_CONTACT_UPLOAD_DIR',
         'payment-proofs' => 'NEXO_PAYMENT_PROOF_DIR',
+        'tutorial-videos' => 'NEXO_TUTORIAL_UPLOAD_DIR',
         default => throw new InvalidArgumentException('Almacenamiento desconocido.'),
     };
     return getenv($environment) ?: __DIR__.'/uploads/'.$kind;
@@ -39,7 +40,7 @@ function uploadStorageWorker(string $config): array
 function prepareUploadStorage(string $config): void
 {
     [$user, $group] = uploadStorageWorker($config);
-    foreach (['contacts', 'payment-proofs'] as $kind) {
+    foreach (['contacts', 'payment-proofs', 'tutorial-videos'] as $kind) {
         $directory = privateUploadDirectory($kind);
         // Ancestors created by root must be traversable by the FPM worker.
         if (!is_dir($directory) && !@mkdir($directory, 0755, true) && !is_dir($directory)) {

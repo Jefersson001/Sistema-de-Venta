@@ -6,6 +6,7 @@ require_once __DIR__.'/commercial-chat.php';
 require_once __DIR__.'/commercial-account-services.php';
 require_once __DIR__.'/commercial-onboarding-controller.php';
 require_once __DIR__.'/commercial-demo-support.php';
+require_once __DIR__.'/commercial-tutorials.php';
 
 function renderCommercialPortal(): void {
     authStartSession();authPrivacyHeaders();$unread=[];$errors=[];$input=[];$user=null;$rows=[];$events=[];$pages=1;$current=1;

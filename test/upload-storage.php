@@ -11,7 +11,7 @@ function storageReject(callable $work, string $message): void {
 }
 $root = sys_get_temp_dir().'/vent-as-storage-'.bin2hex(random_bytes(8));
 mkdir($root, 0700);
-$original = ['NEXO_CONTACT_UPLOAD_DIR'=>getenv('NEXO_CONTACT_UPLOAD_DIR'), 'NEXO_PAYMENT_PROOF_DIR'=>getenv('NEXO_PAYMENT_PROOF_DIR')];
+$original = ['NEXO_CONTACT_UPLOAD_DIR'=>getenv('NEXO_CONTACT_UPLOAD_DIR'), 'NEXO_PAYMENT_PROOF_DIR'=>getenv('NEXO_PAYMENT_PROOF_DIR'),'NEXO_TUTORIAL_UPLOAD_DIR'=>getenv('NEXO_TUTORIAL_UPLOAD_DIR')];
 $log = ini_get('error_log'); ini_set('error_log', $root.'/errors.log');
 try {
     foreach (array_keys($original) as $key) putenv($key);
@@ -19,6 +19,8 @@ try {
     storageExpect(str_replace('\\', '/', privateUploadDirectory('payment-proofs')) === str_replace('\\', '/', dirname(__DIR__)).'/php/uploads/payment-proofs', 'Cambió la ruta de comprobantes.');
     putenv('NEXO_CONTACT_UPLOAD_DIR='.$root.'/contacts');
     putenv('NEXO_PAYMENT_PROOF_DIR='.$root.'/proofs');
+    putenv('NEXO_TUTORIAL_UPLOAD_DIR='.$root.'/tutorials');
+    storageExpect(privateUploadDirectory('tutorial-videos')===$root.'/tutorials','No se respetó el almacenamiento de tutoriales.');
     storageExpect(privateUploadDirectory('contacts') === $root.'/contacts', 'No se respetó el volumen configurado.');
     ensurePrivateUploadDirectory($root.'/contacts');
     file_put_contents($root.'/contacts/existing.bin', 'contenido anterior');
@@ -57,7 +59,7 @@ try {
     foreach ($original as $key=>$value) putenv($value === false ? $key : $key.'='.$value);
     ini_set('error_log', $log);
     foreach (glob($root.'/contacts/*') ?: [] as $file) unlink($file);
-    foreach (['contacts', 'proofs'] as $folder) if (is_dir($root.'/'.$folder)) rmdir($root.'/'.$folder);
+    foreach (['contacts', 'proofs','tutorials'] as $folder) if (is_dir($root.'/'.$folder)) rmdir($root.'/'.$folder);
     foreach (glob($root.'/*') ?: [] as $file) if (is_file($file)) unlink($file);
     rmdir($root);
 }

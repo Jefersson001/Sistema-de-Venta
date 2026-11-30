@@ -11,9 +11,12 @@ La base guarda los metadatos; las fotos y documentos se guardan en disco. Un pus
 ```dotenv
 NEXO_CONTACT_UPLOAD_DIR=/var/lib/vent-as/uploads/contacts
 NEXO_PAYMENT_PROOF_DIR=/var/lib/vent-as/uploads/payment-proofs
+NEXO_TUTORIAL_UPLOAD_DIR=/var/lib/vent-as/uploads/tutorial-videos
 ```
 
 Guardar y desplegar. Esta ruta está fuera de la raíz web. Respaldar el volumen junto con la base de datos. En un servidor con varias réplicas/nodos, todas las réplicas necesitan acceso a los mismos archivos; un volumen local no se comparte automáticamente entre nodos.
+
+Los videos tutoriales subidos también forman parte de ese volumen. Sin la variable correspondiente se guardan en `php/uploads/tutorial-videos`; al trasladarlos se deben conservar los nombres internos, igual que los demás adjuntos. Los enlaces de YouTube/Vimeo solo guardan metadatos en la base.
 
 Si ya hay archivos en `php/uploads/contacts` o `php/uploads/payment-proofs` dentro del contenedor anterior, respaldarlos y copiarlos al volumen manteniendo sus nombres antes de cambiar las variables o reemplazar ese contenedor. Cambiar la ruta no mueve contenidos automáticamente. No borrar las carpetas originales hasta comprobar la apertura de los adjuntos existentes. Sin variables se mantienen las rutas anteriores para conservar compatibilidad, pero necesitan igualmente almacenamiento persistente para sobrevivir a la sustitución del contenedor.
 

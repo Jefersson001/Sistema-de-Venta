@@ -1,6 +1,7 @@
 /php/backups/
 /php/uploads/contacts/
 /php/uploads/payment-proofs/
+/php/uploads/tutorial-videos/
 /php/runtime/*.json
 /php/runtime/*.lock
 /php/runtime/*.pem
