@@ -10,7 +10,7 @@ function renderCommercialPortal(): void {
     authStartSession();authPrivacyHeaders();$unread=[];$errors=[];$input=[];$user=null;$rows=[];$events=[];$pages=1;$current=1;
     $counts=array_fill_keys(array_keys(commercialStatuses()),0);$total=0;$canRequest=false;$blockedRequest=null;$hasApprovedDemo=false;
     $requestDetail=null;$detailEvents=[];$detailRequested=isset($_GET['request'])&&($_GET['section']??'')!=='cuenta';
-    $detailTab=in_array($_GET['tab']??'',['seguimiento','preparacion','licencia'],true)?$_GET['tab']:'datos';$clientEnvironmentPanel=null;$clientDemoEnvironment=null;$clientInitialPassword=null;
+    $detailTab=in_array($_GET['tab']??'',['seguimiento','preparacion','licencia'],true)?$_GET['tab']:'datos';$clientEnvironmentPanel=null;$clientDemoEnvironment=null;$clientInitialPassword=null;$clientSetupAssignment=null;
     $status=is_string($_GET['status']??null)&&isset(commercialStatuses()[$_GET['status']])?$_GET['status']:'';
     $view=is_string($_GET['view']??null)&&in_array($_GET['view'],['login','registro','cuenta'],true)?$_GET['view']:'';
     $plan=is_string($_GET['plan']??null)&&isset(commercialPlans()[$_GET['plan']])?$_GET['plan']:($_SESSION['portal_plan']??'undecided');$_SESSION['portal_plan']=$plan;
@@ -74,7 +74,8 @@ function renderCommercialPortal(): void {
     }catch(Throwable $e){error_log('Seguimiento comercial: '.$e->getMessage());http_response_code(503);$errors[]='No pudimos cargar el seguimiento. Inténtalo más tarde.';}
     if($user&&$requestDetail&&$requestDetail['status']==='approved'){
         $clientDemoEnvironment=commercialEnvironment($db,(int)$requestDetail['id']);
-        if($clientDemoEnvironment&&$clientDemoEnvironment['state']==='active')$clientInitialPassword=commercialDemoInitialPassword($db,$clientDemoEnvironment);
+        if($clientDemoEnvironment)$clientSetupAssignment=demoSetupAssignment($db,(int)$requestDetail['id']);
+        if($clientDemoEnvironment&&platformLicenseStatus($clientDemoEnvironment)==='active')$clientInitialPassword=commercialDemoInitialPassword($db,$clientDemoEnvironment);
         if($clientDemoEnvironment&&demoClientSetupVisible($db,(int)$requestDetail['id'],(int)$user['id']))$clientEnvironmentPanel=renderDemoSetup(true,(int)$requestDetail['id'],true);
     }
     if(!$clientEnvironmentPanel&&$detailTab==='preparacion')$detailTab='datos';

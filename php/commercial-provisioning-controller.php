@@ -29,7 +29,7 @@ function renderCommercialPreparation(bool $inline=false,?int $requestId=null): ?
         'user_name'=>$request['full_name'],'login'=>mb_strlen($request['email'])<=120?$request['email']:'demo.'.$id,
         'duration_days'=>'15','company_limit'=>(string)max(1,(int)$request['company_count']),
         'user_limit'=>['1-3'=>'3','4-6'=>'6','7-12'=>'12','13-25'=>'25','26+'=>'26'][$request['user_count']]??'3',
-        'modules'=>array_keys(accessModules())];
+        'modules'=>array_keys(accessModules()),'configured_by'=>($request['setup_preference']??'admin')==='client'?'client':'admin'];
     if($method==='POST') {
         if(!authCheckCsrf($_POST['csrf']??null))authStop(403,'El formulario venció. Recarga la página.');
         if((int)($_SERVER['CONTENT_LENGTH']??0)>20000)authStop(413,'El formulario es demasiado extenso.');

@@ -1,9 +1,12 @@
+<?php $licenseStatus=platformLicenseStatus($currentLicense); ?>
 <section class="workspace-section setup-content setup-final">
-<header><p class="site-eyebrow">VALIDACIÓN FINAL</p><h2><?= $activation||$currentLicense['state']!=='pending'?'Demostración activada':($clientActivationReady?'Configuración validada':'Validar configuración') ?></h2><p><?= $e($environment['company_name']) ?></p></header>
+<header><p class="site-eyebrow">VALIDACIÓN FINAL</p><h2><?= $licenseStatus==='expired'?'Demostración vencida':($licenseStatus==='suspended'?'Demostración suspendida':($activation||$currentLicense['state']!=='pending'?'Demostración activada':($clientActivationReady?'Configuración validada':'Validar configuración'))) ?></h2><p><?= $e($environment['company_name']) ?></p></header>
 <?php if($activation||$currentLicense['state']!=='pending'): ?>
-<p class="form-success" role="status">Estado actual: <?= $e(['active'=>'Activa','expired'=>'Vencida','suspended'=>'Suspendida','pending'=>'Pendiente'][$currentLicense['state']]??$currentLicense['state']) ?>.</p>
-<dl class="request-detail-fields"><div><dt>Usuario del cliente</dt><dd><?= $e($environment['login']) ?></dd></div><div><dt>Duración</dt><dd><?= (int)$currentLicense['duration_days'] ?> días</dd></div><div><dt>Inicio</dt><dd><?= $e($currentLicense['starts_on']?:'Sin fecha') ?></dd></div><div><dt>Fin</dt><dd><?= $e($currentLicense['ends_on']?:'Sin fecha') ?></dd></div><?php if(!empty($environment['must_change_password'])): ?><div><dt>Contraseña temporal</dt><dd><?= $initialPassword!==null?'<code>'.$e($initialPassword).'</code>':'No disponible; solicita a administración que restablezca el acceso.' ?></dd></div><?php endif; ?></dl>
+<p class="<?= $licenseStatus==='active'?'form-success':'setup-note' ?>" role="status">Estado actual: <span data-license-status><?= $e(commercialDemoLicenseLabel($currentLicense)) ?></span>.</p>
+<dl class="request-detail-fields"><div><dt>Usuario del cliente</dt><dd><?= $e($environment['login']) ?></dd></div><div><dt>Duración</dt><dd><?= (int)$currentLicense['duration_days'] ?> días</dd></div><div><dt>Inicio</dt><dd><?= $e($currentLicense['starts_on']?:'Sin fecha') ?></dd></div><div><dt>Fin</dt><dd><?= $e($currentLicense['ends_on']?:'Sin fecha') ?></dd></div><?php if($licenseStatus==='active'&&!empty($environment['must_change_password'])): ?><div><dt>Contraseña temporal</dt><dd><?= $initialPassword!==null?'<code>'.$e($initialPassword).'</code>':'No disponible; solicita a administración que restablezca el acceso.' ?></dd></div><?php endif; ?></dl>
 <p>Debes cambiar la contraseña temporal al ingresar al sistema.</p>
+<?php elseif(($assignment['configured_by']??'admin')!=='client'): ?>
+<p class="setup-note">Administración está configurando y activando tu ambiente. Puedes consultar el avance desde esta solicitud; te avisaremos cuando puedas ingresar.</p>
 <?php elseif($completed!==count($steps)): ?>
 <p class="setup-note">Completa todos los pasos antes de validar y activar tu demostración.</p>
 <ul class="setup-checks"><?php foreach($steps as $key=>$definition): $done=isset($state['steps'][$key]); ?><li class="<?= $done?'check-ok':'check-blocked' ?>"><span aria-hidden="true"><?= $done?'✓':'·' ?></span><div><strong><?= $e($definition['name']) ?></strong><small><?= $done?'Completado':'Pendiente' ?></small></div><?php if($done||$key===$firstPending): ?><a class="site-text-link" href="<?= $e(demoSetupPageUrl($id,$key,true,true)) ?>">Revisar</a><?php endif; ?></li><?php endforeach; ?></ul>
@@ -23,5 +26,6 @@
 <form class="setup-validation-form" action="<?= $base ?>/configurar-demo-cliente.php?request=<?= $id ?>&amp;step=final" method="post"><input type="hidden" name="csrf" value="<?= $e($_SESSION['auth_csrf']) ?>"><input type="hidden" name="action" value="validate"><button class="site-button button-outline" type="submit">Volver a validar</button></form>
 <?php endif; ?>
 <?php endif; ?>
-<a class="site-button button-outline" href="<?= $e(demoSetupPageUrl($id,'',true,true)) ?>">Volver al resumen</a>
+<?php require __DIR__.'/setup-reopen.php'; ?>
+<?php if(($assignment['configured_by']??'admin')==='client'): ?><a class="site-button button-outline" href="<?= $e(demoSetupPageUrl($id,'',true,true)) ?>">Volver al resumen</a><?php endif; ?>
 </section>

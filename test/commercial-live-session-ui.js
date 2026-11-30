@@ -22,7 +22,7 @@ module.exports=async({port,base,requestId})=>{
         async expectState(state){
             await call('Page.bringToFront');await until('document.querySelector(".request-phases [aria-current=step]").textContent.includes('+JSON.stringify(state==='approved'?'Preparación de ambiente':'Rechazada')+')');
             assert.equal(await ev('!!document.querySelector("[data-system-access]")'),false,'Approval alone exposed ERP access before preparing/activating the environment');
-            assert.equal(await ev('!document.querySelector("[data-demo-access-pending]").hidden'),state==='approved','Client preparation notice did not follow approval/rejection');
+            assert.equal(await ev('document.querySelector("[data-next-title]").textContent'),state==='approved'?'Preparación del ambiente':'Solicitud rechazada','Client next step did not follow approval/rejection');
             assert.equal(await ev('location.href'),original,'Live update navigated away from client page');
             assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'Live state overflowed mobile');
         },

@@ -20,6 +20,11 @@ function commercialDemoInitialPassword(PDO $db,array $environment): ?string
     require_once __DIR__.'/company-mail.php';
     return companyMailDecrypt((string)$environment['initial_password_cipher'],(int)$environment['company_id']);
 }
+function commercialDemoLicenseLabel(array $license): string
+{
+    if($license['state']==='active'&&platformLicenseStatus($license)==='pending')return 'Pendiente de inicio';
+    return ['pending'=>'Pendiente de activación','active'=>'Activa','expired'=>'Vencida','suspended'=>'Suspendida'][platformLicenseStatus($license)]??'No disponible';
+}
 function commercialDemoAccess(PDO $db,array $request): bool
 {
     if($request['status']!=='approved')return false;
@@ -86,7 +91,8 @@ function commercialPrepareEnvironment(PDO $db,int $request,int $version,array $i
         $passwordCipher=companyMailEncrypt($password,$companyId);
         $db->prepare('INSERT INTO commercial_demo_environments(request_id,portal_account_id,organization_id,company_id,user_id,prepared_by,initial_password_cipher) VALUES(?,?,?,?,?,?,?)')
             ->execute([$request,$r['portal_account_id'],$org,$companyId,$user,$admin,$passwordCipher]);
-        $setupPreference=(($r['setup_preference']??null)==='client')?'client':'admin';
+        $setupPreference=$input['configured_by']??((($r['setup_preference']??null)==='client')?'client':'admin');
+        if(!in_array($setupPreference,['admin','client'],true))throw new InvalidArgumentException('Selecciona quién configurará el ambiente.');
         $db->prepare('INSERT INTO commercial_demo_setup_assignment(request_id,configured_by,assigned_by) VALUES(?,?,?) ON DUPLICATE KEY UPDATE configured_by=VALUES(configured_by),assigned_by=VALUES(assigned_by)')
             ->execute([$request,$setupPreference,$admin]);
         if($setupPreference==='client'){

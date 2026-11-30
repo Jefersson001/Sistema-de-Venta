@@ -29,6 +29,7 @@ $db->exec("CREATE TRIGGER activation_qa_fail BEFORE INSERT ON commercial_demo_ac
 try{demoActivate($db,$id,$adminId,$activationInput());throw new RuntimeException('Missing forced activation failure.');}catch(PDOException $e){provisionCheck(str_contains($e->getMessage(),'QA activation rollback'),'Unexpected activation failure.');}finally{$db->exec('DROP TRIGGER activation_qa_fail');}
 provisionCheck(platformLicense($db,(int)$env['organization_id'])['state']==='pending'&&!demoActivationRecord($db,$id),'Activation failure left partial state.');
 $activationBrowserEnv=$browserEnv;
+$activationBrowserEnv['NEXO_TEST_CLIENT_LOGIN']='demo@example.test';
 $p=proc_open(['node',__DIR__.'/commercial-activation-ui.js'],[0=>['pipe','r'],1=>STDOUT,2=>STDERR],$pipes,dirname(__DIR__),$activationBrowserEnv,['bypass_shell'=>true,'create_new_console'=>false]);fclose($pipes[0]);provisionCheck(proc_close($p)===0,'Final activation browser failed.');
 $activated=demoActivationRecord($db,$id);provisionCheck($activated!==null,'No activation audit.');
 $expectedEnd=(new DateTimeImmutable(platformToday()))->modify('+11 days')->format('Y-m-d');

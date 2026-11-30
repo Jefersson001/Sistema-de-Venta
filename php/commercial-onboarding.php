@@ -107,7 +107,7 @@ function demoSetupSave(PDO $db,int $request,int $version,int $admin,string $acti
     try{
         authLockState($db);
         if($portalClient!==null){
-            if($action!=='step'||!demoClientSetupAllowed($db,$request,$portalClient,true))throw new InvalidArgumentException('No tienes permiso para configurar este ambiente.',403);
+            if(!in_array($action,['step','reopen'],true)||!demoClientSetupAllowed($db,$request,$portalClient,true))throw new InvalidArgumentException('No tienes permiso para configurar este ambiente.',403);
             // Legacy progress columns retain the delegating administrator. The activity log records the actual portal actor.
             $admin=(int)demoSetupAssignment($db,$request)['assigned_by'];
         }else{
@@ -120,7 +120,29 @@ function demoSetupSave(PDO $db,int $request,int $version,int $admin,string $acti
         $steps=demoSetupSteps($env);
         if(in_array($action,['mode','step'],true)&&count(array_intersect(array_keys($steps),array_keys($state['steps'])))===count($steps))
             throw new InvalidArgumentException('La configuración llegó a Validación y quedó bloqueada. Solo se permite revisar y activar la demo.',409);
-        if($action==='mode'){
+        if($action==='assignment'){
+            if($portalClient!==null)throw new InvalidArgumentException('Solo administración puede confirmar al responsable.',403);
+            if($state['steps'])throw new InvalidArgumentException('La configuración ya comenzó. El responsable no se puede cambiar.',409);
+            $assignee=$input['configured_by']??'';
+            if(!in_array($assignee,['admin','client'],true))throw new InvalidArgumentException('Selecciona quién configurará el ambiente.');
+            if($assignee==='client'){
+                $q=$db->prepare('SELECT p.id FROM commercial_demo_requests r JOIN commercial_portal_accounts p ON p.id=r.portal_account_id WHERE r.id=? AND p.active=1');$q->execute([$request]);
+                if(!$q->fetchColumn())throw new InvalidArgumentException('La cuenta del cliente no está activa.');
+            }
+            $previous=demoSetupAssignment($db,$request)['configured_by']??'admin';
+            $mode=$assignee==='client'?'guided':($previous===$assignee?$state['mode']:'unselected');
+            $db->prepare('INSERT INTO commercial_demo_setup_assignment(request_id,configured_by,assigned_by) VALUES(?,?,?) ON DUPLICATE KEY UPDATE configured_by=VALUES(configured_by),assigned_by=VALUES(assigned_by)')->execute([$request,$assignee,$admin]);
+        }
+        elseif($action==='reopen'){
+            $assignment=demoSetupAssignment($db,$request);
+            if($portalClient===null&&($assignment['configured_by']??'admin')==='client')throw new InvalidArgumentException('Solo el cliente responsable puede reabrir sus pasos.',403);
+            if($state['mode']!=='guided'||count(array_intersect(array_keys($steps),array_keys($state['steps'])))!==count($steps))throw new InvalidArgumentException('La configuración ya está abierta o no utiliza el asistente.',409);
+            $step=$input['step']??'';if(!is_string($step)||!isset($steps[$step]))throw new InvalidArgumentException('Selecciona un paso válido para corregir.');
+            // Only the review marker is reopened. Company records and all other completed steps are retained.
+            $db->prepare('DELETE FROM commercial_demo_setup_steps WHERE request_id=? AND step_key=?')->execute([$request,$step]);
+            $mode=$state['mode'];
+        }
+        elseif($action==='mode'){
             $mode=$input['mode']??'';if(!in_array($mode,['manual','guided'],true))throw new InvalidArgumentException('Selecciona configuración manual o asistida.');
             $assignment=demoSetupAssignment($db,$request);
             $assignee=$assignment['configured_by']??(in_array($requestRecord['setup_preference'],['admin','client'],true)?$requestRecord['setup_preference']:'admin');
@@ -145,7 +167,7 @@ function demoSetupSave(PDO $db,int $request,int $version,int $admin,string $acti
             $db->prepare('INSERT INTO commercial_demo_setup_steps(request_id,step_key,summary_json,updated_by) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE summary_json=VALUES(summary_json),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP')->execute([$request,$step,json_encode($summary,JSON_THROW_ON_ERROR),$admin]);
         }else throw new InvalidArgumentException('Acción no disponible.');
         $db->prepare('INSERT INTO commercial_demo_setup(request_id,mode,version,updated_by) VALUES(?,?,1,?) ON DUPLICATE KEY UPDATE mode=VALUES(mode),version=version+1,updated_by=VALUES(updated_by)')->execute([$request,$mode,$admin]);
-        $db->prepare('INSERT INTO commercial_demo_setup_activity(request_id,actor_side,actor_id,action_key,step_key) VALUES(?,?,?,?,?)')->execute([$request,$portalClient===null?'admin':'client',$portalClient??$admin,$action,$action==='step'?$step:null]);
+        $db->prepare('INSERT INTO commercial_demo_setup_activity(request_id,actor_side,actor_id,action_key,step_key) VALUES(?,?,?,?,?)')->execute([$request,$portalClient===null?'admin':'client',$portalClient??$admin,$action,in_array($action,['step','reopen'],true)?$step:null]);
         $result=demoSetupState($db,$request);$db->commit();return $result;
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
     finally{$db->exec('SET @nexo_company_id='.($context['company_id']===null?'NULL':(int)$context['company_id']).', @nexo_actor_id='.($context['actor_id']===null?'NULL':(int)$context['actor_id']));}

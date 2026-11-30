@@ -34,7 +34,18 @@ const {spawn}=require('node:child_process');
   await until('document.readyState==="complete"&&location.search.includes("activated=1")&&!document.querySelector(".setup-activation-form")');
   for(const width of [1440,390]){await size(width,900);assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true);await shot('demo-final-activated-'+width+'.png');}
   await require('./demo-visual-review')({call,ev},'activation-result');
-  assert.equal(await ev('location.pathname.endsWith("/solicitudes-demo.php")&&location.search.includes("tab=configuracion")'),true,'Activation left the request tab');assert.deepEqual(errors,[]);console.log('PASS: final review at desktop/mobile widths, real browser activation and confirmed result.');
+  assert.equal(await ev('location.pathname.endsWith("/solicitudes-demo.php")&&location.search.includes("tab=configuracion")'),true,'Activation left the request tab');
+  await call('Page.navigate',{url:base+'/portal-demo.php'});await until('document.readyState==="complete"&&!!document.querySelector("[name=email]")');
+  await ev('document.querySelector("[name=email]").value='+JSON.stringify(process.env.NEXO_TEST_CLIENT_LOGIN)+';document.querySelector("[name=password]").value='+JSON.stringify(password)+';document.querySelector(".demo-form").requestSubmit()');
+  await until('document.readyState==="complete"&&!!document.querySelector(".community-shell")');
+  await call('Page.navigate',{url:base+'/portal-demo.php?request='+id});await until('document.readyState==="complete"&&!!document.querySelector("[data-system-access]")');
+  assert.equal(await ev('document.querySelector("[data-demo-first-access]").open'),false,'First-login instructions must start compact.');
+  await ev('document.querySelector("[data-demo-first-access] summary").click()');
+  assert.equal(await ev('document.getElementById("demo-login-password").type'), 'password','Temporary password starts exposed.');
+  await ev('document.querySelector("[data-demo-secret]").click()');assert.equal(await ev('document.getElementById("demo-login-password").type'),'text');
+  await ev('document.querySelector("[data-demo-secret]").click()');assert.equal(await ev('document.getElementById("demo-login-password").type'),'password');
+  for(const width of [1440,390,320]){await size(width,900);assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'First-login guidance overflow '+width);await shot('demo-first-login-'+width+'.png');}
+  assert.deepEqual(errors,[]);console.log('PASS: final review, real activation, compact first-login instructions and password visibility at desktop/mobile widths.');
  }finally{
   if(ws)ws.close();chrome.kill();await new Promise(r=>chrome.once('exit',r));
   const resolved=path.resolve(profile);if(path.dirname(resolved)!==path.resolve(os.tmpdir())||!path.basename(resolved).startsWith('konta-entry-'))throw Error('Invalid profile cleanup path');fs.rmSync(resolved,{recursive:true,force:true,maxRetries:8,retryDelay:200});

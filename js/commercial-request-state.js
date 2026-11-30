@@ -17,7 +17,13 @@
                 if(!data.access)access.replaceChildren();
                 else if(!access.querySelector('[data-system-access]')){const link=document.createElement('a');link.className='site-button';link.dataset.systemAccess='';link.href=access.dataset.accessUrl;link.textContent='Acceder al sistema';access.append(link);}
             }
-            const pendingAccess=document.querySelector('[data-demo-access-pending]');if(pendingAccess)pendingAccess.hidden=data.status!=='approved'||data.access;
+            const firstAccess=document.querySelector('[data-demo-first-access]');if(firstAccess){firstAccess.hidden=!data.access;if(!data.access)firstAccess.open=false;}
+            document.querySelectorAll('[data-license-status]').forEach(label=>{if(data.license_label)label.textContent=data.license_label;});
+            const notice=document.querySelector('[data-demo-next-step]');if(notice&&data.next_step){
+                notice.querySelector('[data-next-title]').textContent=data.next_step.title;
+                notice.querySelector('[data-next-message]').textContent=data.next_step.message;
+                const link=notice.querySelector('[data-next-link]');link.hidden=!data.next_step.href;link.textContent=data.next_step.label;link.href=data.next_step.href||'#';
+            }
             if(root.dataset.side==='admin'){
                 const form=root.querySelector('.admin-request-form'),version=form?.querySelector('[name=version]');
                 if(version&&Number(version.value)!==data.version&&!root.querySelector('[data-state-conflict]')){

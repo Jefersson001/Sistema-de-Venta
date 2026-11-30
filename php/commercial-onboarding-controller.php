@@ -24,7 +24,7 @@ function renderDemoSetup(bool $inline=false,?int $requestId=null,bool $clientSet
         if((int)($_SERVER['CONTENT_LENGTH']??0)>60000)authStop(413,'El formulario es demasiado extenso.');
         try{
             $action=$_POST['action']??'';if(!is_string($action))throw new InvalidArgumentException('Acción no válida.');
-            if($clientSetup&&!in_array($action,['step','validate','activate'],true))throw new InvalidArgumentException('Solo puedes guardar tus pasos, validar la configuración y activar la demo.',403);
+            if($clientSetup&&!in_array($action,['step','reopen','validate','activate'],true))throw new InvalidArgumentException('Solo puedes guardar tus pasos, corregirlos, validar la configuración y activar la demo.',403);
             if($action==='validate'){
                 if(!$clientSetup)throw new InvalidArgumentException('Solo el cliente responsable puede validar esta configuración.',403);
                 if(!$setupLocked)throw new InvalidArgumentException('Completa todos los pasos antes de validar la configuración.',409);
@@ -46,6 +46,7 @@ function renderDemoSetup(bool $inline=false,?int $requestId=null,bool $clientSet
             }
             $state=demoSetupSave($db,$id,filter_var($_POST['version']??null,FILTER_VALIDATE_INT)?:0,$clientSetup?0:(int)$user['id'],$action,$_POST,$clientSetup?(int)$user['id']:null);
             if($clientSetup)unset($_SESSION['demo_client_activation_review'][$id]);
+            if($action==='assignment'){header('Location: '.authBasePath().'/'.($inRequest?'solicitudes-demo.php?request='.$id.'&tab=preparacion':'preparar-demo.php?request='.$id).'&assigned=1',true,303);return null;}
             $next='';foreach(array_keys($steps) as $key)if(!isset($state['steps'][$key])){$next=$key;break;}
             if($action==='mode'&&$state['mode']==='manual')$next='final';
             if($action==='mode'&&(demoSetupAssignment($db,$id)['configured_by']??'admin')==='client')$next='';
@@ -60,6 +61,7 @@ function renderDemoSetup(bool $inline=false,?int $requestId=null,bool $clientSet
     $selected=($inline?($_GET['setup_step']??''):($_GET['step']??''));if(!is_string($selected)||($selected!==''&&$selected!=='final'&&!isset($steps[$selected])))authStop(404,'Paso no disponible.');
     if($state['mode']==='manual'&&$selected===''&&!$changeMode)$selected='final';
     if($state['mode']==='manual'&&$selected!==''&&$selected!=='final')$selected='final';
+    if($clientSetup&&($assignment['configured_by']??'admin')!=='client')$selected='final';
     $firstPending='';foreach(array_keys($steps) as $key)if(!isset($state['steps'][$key])){$firstPending=$key;break;}
     if($setupLocked&&$selected!==''&&$selected!=='final'&&$inline)$selected='final';
     if($selected!==''&&$selected!=='final')foreach(array_keys($steps) as $key){if($key===$selected)break;if(!isset($state['steps'][$key]))authStop(409,'Completa primero los pasos anteriores.');}
@@ -67,10 +69,12 @@ function renderDemoSetup(bool $inline=false,?int $requestId=null,bool $clientSet
     $data=demoSetupData($db,$environment);$base=authBasePath();$e='authEscape';
     $editable=$environment['state']==='pending';
     $setupEditable=$editable&&!$setupLocked&&($clientSetup||($assignment['configured_by']??'admin')==='admin');
+    $canReopen=$editable&&$setupLocked&&$state['mode']==='guided'&&($clientSetup?($assignment['configured_by']??'admin')==='client':($assignment['configured_by']??'admin')==='admin');
     $clientActivationReviewed=false;$clientActivationReady=false;$initialPassword=null;
     if($selected==='final'){
         $review=demoActivationReview($db,$environment);$activation=demoActivationRecord($db,$id);$currentLicense=platformLicense($db,(int)$environment['organization_id']);
-        if($currentLicense['state']==='active')$initialPassword=commercialDemoInitialPassword($db,$environment);
+        $licenseStatus=platformLicenseStatus($currentLicense);
+        if($licenseStatus==='active')$initialPassword=commercialDemoInitialPassword($db,$environment);
         if($clientSetup){
             $validated=$_SESSION['demo_client_activation_review'][$id]??null;
             $clientActivationReviewed=is_array($validated)&&is_string($validated['fingerprint']??null)

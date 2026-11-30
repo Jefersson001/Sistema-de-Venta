@@ -51,7 +51,12 @@ const {spawn}=require('node:child_process');
   await call('Page.navigate',{url:base+'/solicitudes-demo.php?request='+id+'&tab=configuracion&setup_step=final'});await until('document.readyState==="complete"&&!!document.querySelector(".setup-final")');
   assert.equal(await ev('document.querySelector("[data-request-panel=configuracion]").hidden'),false,'Final review is not visible.');
   for(const width of [1440,390,320]){await size(width,900);assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'Embedded validation overflow '+width);await shot('request-validation-tab-'+width+'.png');}
-  assert.deepEqual(errors,[]);console.log('PASS: validation read-only setup at desktop/mobile sizes, no mode changes, and final review access.');
+  await ev('document.querySelector(".setup-reopen-form [name=step]").value="monedas";document.querySelector(".setup-reopen-form").requestSubmit()');
+  await until('document.readyState==="complete"&&location.search.includes("setup_step=monedas")&&!!document.querySelector(".setup-step-form")');
+  for(const width of [1440,390,320]){await size(width,900);assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth+1'),true,'Correction step overflow '+width);await shot('request-correction-'+width+'.png');}
+  await ev('document.querySelector(".setup-step-form").requestSubmit()');
+  await until('document.readyState==="complete"&&location.search.includes("saved=1")&&!!document.querySelector(".setup-final")');
+  assert.deepEqual(errors,[]);console.log('PASS: validation read-only setup, real correction reopening/resave, desktop/mobile sizes and final review access.');
  }finally{
   if(ws)ws.close();chrome.kill();await new Promise(r=>chrome.once('exit',r));
   const resolved=path.resolve(profile);if(path.dirname(resolved)!==path.resolve(os.tmpdir())||!path.basename(resolved).startsWith('konta-entry-'))throw Error('Invalid profile cleanup path');fs.rmSync(resolved,{recursive:true,force:true,maxRetries:8,retryDelay:200});

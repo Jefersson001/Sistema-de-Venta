@@ -56,7 +56,7 @@
             requestTabs.forEach(link=>{const selected=link===tab;link.setAttribute('aria-selected',String(selected));link.tabIndex=selected?0:-1;if(selected)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
             requestPanels.forEach(panel=>panel.hidden=panel.dataset.requestPanel!==tab.dataset.requestTab);
             tab.closest('.request-detail')?.classList.toggle('chat-focused',tab.dataset.requestTab==='seguimiento');
-            tab.closest('.request-detail')?.classList.toggle('preparation-focused',tab.dataset.requestTab==='preparacion');
+            tab.closest('.request-detail')?.classList.toggle('preparation-focused',['preparacion','configuracion'].includes(tab.dataset.requestTab));
             const activeTab=document.querySelector('input[name="active_tab"]');if(activeTab)activeTab.value=tab.dataset.requestTab;
             const tabBar=tab.parentElement;if(tabBar.scrollWidth>tabBar.clientWidth){const item=tab.getBoundingClientRect(),bar=tabBar.getBoundingClientRect();tabBar.scrollLeft+=item.left-bar.left-(tabBar.clientWidth-item.width)/2;}
         };
@@ -76,3 +76,13 @@
         link.setAttribute('aria-current','page');
     }));
 })();
+document.querySelectorAll('[data-demo-secret]').forEach(button=>button.addEventListener('click',()=>{
+    const input=document.getElementById(button.dataset.demoSecret);if(!input)return;
+    const visible=input.type==='password';input.type=visible?'text':'password';button.setAttribute('aria-pressed',String(visible));button.textContent=visible?'Ocultar contraseña':'Mostrar contraseña';
+}));
+document.querySelectorAll('[data-demo-copy]').forEach(button=>button.addEventListener('click',async()=>{
+    const input=document.getElementById(button.dataset.demoCopy);if(!input)return;
+    const status=button.closest('[data-demo-first-access]')?.querySelector('[data-demo-copy-status]');
+    try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(input.value);else{input.focus();input.select();if(!document.execCommand('copy'))throw Error('copy');}if(status)status.textContent='Copiado.';}
+    catch{if(status)status.textContent='No se pudo copiar. Selecciona el dato y cópialo manualmente.';}
+}));

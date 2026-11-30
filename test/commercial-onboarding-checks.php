@@ -99,6 +99,7 @@ provisionCheck(array_values(array_filter(json_decode($pendingState,true)['phases
 $validationState=demoSetupState($db,$id);
 provisionReject(fn()=>demoSetupSave($db,$id,(int)$validationState['version'],$adminId,'mode',['mode'=>'manual']),'Validación');
 provisionReject(fn()=>demoSetupSave($db,$id,(int)$validationState['version'],$adminId,'step',['step'=>'accesos','reviewed'=>'1']),'Validación');
+require __DIR__.'/commercial-demo-improvements.php';
 $db->prepare("UPDATE platform_licenses SET state='active' WHERE organization_id=?")->execute([$env['organization_id']]);
 provisionReject(fn()=>demoSetupSave($db,$id,(int)demoSetupState($db,$id)['version'],$adminId,'mode',['mode'=>'manual']),'activada');
 $db->prepare("UPDATE platform_licenses SET state='pending' WHERE organization_id=?")->execute([$env['organization_id']]);
