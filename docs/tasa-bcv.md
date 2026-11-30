@@ -46,7 +46,7 @@ No requiere reinstalar la base ni ejecutar migraciones. Si existe una variable `
 
 Una vez confirmada la consulta, crear una tarea de aplicación en **Ventas-app → Schedules** con comando `php /app/php/update-bcv.php` y expresión cron `*/15 * * * *`. La tarea debe ejecutarse dentro de la aplicación, que tiene acceso a `DATABASE_URL`. Una migración de estructura no sustituye esta tarea periódica.
 
-El estado de sincronización y el bloqueo están en `php/runtime/`, protegido por `.htaccess`, excluidos de Git y separados por base de datos. El trabajo evita ejecuciones simultáneas y limita los reintentos a 15 minutos. En otro servidor hay que configurar su tarea/cron y su confianza HTTPS. No se dispone de descarga retroactiva de históricos: las fechas anteriores necesitan tasas registradas en el catálogo.
+El estado de sincronización y el bloqueo están en `php/runtime/`, protegido por `.htaccess` en Apache y por `nginx.template.conf` en Dokploy, excluidos de Git y separados por base de datos. El trabajo evita ejecuciones simultáneas y limita los reintentos a 15 minutos. En otro servidor hay que configurar su tarea/cron y su confianza HTTPS. No se dispone de descarga retroactiva de históricos: las fechas anteriores necesitan tasas registradas en el catálogo.
 
 ## Validación
 

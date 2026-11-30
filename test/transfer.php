@@ -114,6 +114,10 @@ try {
     authTestRequest($s,'/login.php',$limitedCookie,['csrf'=>authTestToken($r[1]),'login'=>$userLogin,'password'=>$password]);
     transferTestCheck(authTestRequest($s,$productPath,$limitedCookie)[0]===403,'Un usuario de consulta pudo importar.');
     $private=authTestRequest($s,transferTestPath('products','export',$productSource,['download'=>'1','fields'=>['name','cost_price']]),$limitedCookie);transferTestCheck(str_contains($private[1],'no está autorizado'),'La exportación permitió un costo sin permiso.');
+    // Variants reuse the products model: their supplier price lines follow the same cost permission.
+    $variantSource='modules/inventario/variantes.php';$variantExport=transferTestPath('variants','export',$variantSource,['download'=>'1','fields'=>['name','line.supplier_id','line.price']]);
+    $visible=authTestRequest($s,$variantExport,$cookie);transferTestCheck($visible[0]===200&&str_starts_with($visible[1],"\xEF\xBB\xBF"),'El administrador no pudo exportar precios de proveedor de variantes.');
+    $private=authTestRequest($s,$variantExport,$limitedCookie);transferTestCheck(str_contains($private[1],'no está autorizado'),'La exportación de variantes permitió precios de proveedor sin permiso de costos.');
     echo "RUN company imports and context isolation\n";
     $companyPath=transferTestPath('companies','import','modules/ajustes/empresa.php');
     transferTestImport($s,$companyPath,$cookie,$file,"name;tax_id\n$prefix empresa;J-00000000-0\n",$csrf,$scope);

@@ -4,6 +4,12 @@ Dokploy compila el código y, al arrancar cada contenedor, `scripts/start-dokplo
 
 El arranque también ejecuta `php/prepare-upload-storage.php` antes del servidor. Detecta el usuario del pool `[www]` en `/assets/php-fpm.conf` y prepara las carpetas privadas de adjuntos y comprobantes con ese propietario y permisos `0700`. No modifica los archivos existentes ni abre permisos de escritura sobre todo `/app`. El contenedor Nixpacks debe arrancar con permisos para preparar el volumen; después PHP-FPM utiliza su usuario de trabajo. Si la preparación falla, el contenedor nuevo no inicia el servidor. Esto se aplica también con `AUTO_MIGRATE=0`.
 
+## Restricciones de acceso web (Nginx)
+
+Dokploy sirve la aplicación con Nginx, que ignora los archivos `.htaccess` (solo los usa Apache/XAMPP). `nginx.template.conf`, en la raíz del repositorio, es la plantilla PHP de Nixpacks 1.41 más las mismas denegaciones: devuelve 404 para `php/` (incluidos `runtime/` y `uploads/`), `html/`, `test/`, `docs/`, `work/`, `scripts/` y `vendor/`, y para archivos `.sql`, `.md`, `.env`, `.log`, `.bak`, `.ini`, `.json`, `.txt`, `.toml`, `.lock`, `.sh`, `.ps1` y `.pptx`. Los archivos ocultos siguen denegados. `scripts/start-dokploy.sh` la prefiere automáticamente a la de `/assets`. Al agregar una carpeta privada con su `.htaccess`, añadirla también a la plantilla; `node test/nginx-template.js` falla si quedan desalineadas.
+
+Después de desplegar, comprobar que `https://tu-dominio/AGENTS.md` y `https://tu-dominio/php/connection.php` responden 404 y que el inicio de sesión funciona.
+
 ## Archivos adjuntos y persistencia
 
 La base guarda los metadatos; las fotos y documentos se guardan en disco. Un push no incorpora esos archivos ni un respaldo SQL los contiene. Configurar un volumen persistente en **Ventas-app → Volume Bindings**, por ejemplo con nombre `ventas-adjuntos` y ruta de montaje `/var/lib/vent-as/uploads`. En Environment de la aplicación agregar:

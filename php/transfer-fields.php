@@ -71,7 +71,8 @@ function transferFields(PDO $db,array $model): array
         if($name==='tax_id'&&in_array($model['key'],['contacts','companies'],true))$field['label']='Documento / RIF';
         if($model['key']==='users'&&in_array($name,['groups','company_ids'],true))$field['export']=true;
         if($model['key']==='groups'&&in_array($name,['permissions','scopes'],true))$field['export']=true;
-        if($model['key']==='products'&&str_starts_with($name,'line.')&&!permissionHas('inventario.products','view_cost')){unset($fields[$name]);continue;}
+        // Variants reuse the products model (supplier price lines included); filter by save type, not key.
+        if($model['save']==='products'&&str_starts_with($name,'line.')&&!permissionHas('inventario.products','view_cost')){unset($fields[$name]);continue;}
         if(($name==='cost_price'||$name==='line.unit_cost')&&!permissionHas('inventario.products','view_cost'))unset($fields[$name]);
         elseif(in_array($name,['commission_type','commission_value'],true)&&!permissionHas('inventario.products','set_commission'))$field['write']=false;
     }unset($field);
