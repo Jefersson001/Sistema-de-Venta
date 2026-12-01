@@ -113,6 +113,16 @@ html[data-konta-theme=dark] .konta-module-card:hover{border-color:#3a4a63;}
     .module-workspace .konta-product-lines:not(.konta-readonly-lines) tbody tr{grid-template-columns:repeat(4,minmax(0,1fr));}
 }
 
+/* "Update addresses" and its note: when both do not fit on one line, the note moves whole to the next one. */
+.module-workspace .contact-full:has(> [data-update-order-addresses]){display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;}
+
+@media(min-width:901px){
+    /* A select with width:100% adds nothing to the minimum width of an auto-width table column, so the tax
+       column shrank below the select's 140px and the select spilled over the next column. Reserve it on the cell
+       (the select may be wrapped in .searchable-select, hence a descendant match). */
+    .module-workspace .quotation-lines td:has(:is([data-line-tax],[data-order-tax])){min-width:168px;}
+}
+
 @media(max-width:360px){
     .konta-module-grid{gap:8px;}
     .konta-module-card{padding:12px;}
