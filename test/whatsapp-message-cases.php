@@ -5,7 +5,7 @@ $now=new DateTimeImmutable('now',new DateTimeZone('America/Caracas'));$today=$no
 foreach(['USD','VES'] as $code){$q=$db->prepare('SELECT id FROM accounting_currencies WHERE company_id=1 AND code=?');$q->execute([$code]);$currencyIds[$code]=(int)$q->fetchColumn();if(!$currencyIds[$code])$currencyIds[$code]=$insert('accounting_currencies',['code'=>$code,'name'=>$code,'symbol'=>$code]);}
 $db->exec('DELETE FROM accounting_currency_rates WHERE company_id=1');$rate=$insert('accounting_currency_rates',['currency_id'=>$currencyIds['VES'],'base_currency_id'=>$currencyIds['USD'],'rate_date'=>$today,'rate'=>'75.00']);
 $db->prepare('UPDATE accounting_invoices SET exchange_rate=?,exchange_rate_date=?,currency_primary_code=?,currency_alternate_code=? WHERE id=?')->execute(['50.00',$yesterday,'USD','VES',$invoice]);$db->exec("UPDATE accounting_invoice_lines SET product_name='Producto de prueba' WHERE invoice_id=".$invoice);
-$template="Hola {cliente}.\n{documento}\n{productos}\nTotal: {total}\nBanco QA\nGracias. {empresa}";$db->prepare('UPDATE company_whatsapp_settings SET message_template_invoice=? WHERE company_id=1')->execute([$template]);
+$template="Hola {cliente}.\n{documento}\n{productos}\nTotal: {total}\nBanco QA\nGracias. {empresa}\nTasa: {tasa_factura}\nHoy: {tasa_actual}";$db->prepare('UPDATE company_whatsapp_settings SET message_template_invoice=? WHERE company_id=1')->execute([$template]);
 $base=array_replace($post,['request_key'=>bin2hex(random_bytes(32)),'documents'=>['message'],'message_template'=>'THIS REQUEST TEXT MUST BE IGNORED']);$beforeCount=(int)$db->query('SELECT COUNT(*) FROM document_share_links')->fetchColumn();
 $blocked=authTestRequest($s,$url,$cookie,$base);wsCheck($blocked[0]===409&&str_contains($blocked[1],'data-confirmation-required')&&(int)$db->query('SELECT COUNT(*) FROM document_share_links')->fetchColumn()===$beforeCount,'Repeated preparation did not require confirmation.');
 $base['confirm_share']='yes';$base['previous_share_id']=(string)whatsappPreviousPreparation($db,'invoice',$invoice,1)['id'];$response=authTestRequest($s,$url,$cookie,$base);wsCheck($response[0]===303,'Message-only preparation failed: '.mb_substr(strip_tags($response[1]),-1000));
@@ -25,4 +25,11 @@ wsCheck($scoped->query('SELECT DATABASE()')->fetchColumn()===$s['database'],'Sco
 try{putenv('NEXO_PUBLIC_URL');putenv('NEXO_MAIL_ENCRYPTION_KEY=invalid');$textId=prepareWhatsappShare($scoped,'invoice',$invoice,'customer',$fresh(['message']));$text=$db->query('SELECT * FROM document_share_links WHERE id='.$textId)->fetch();wsCheck(whatsappShareUrls($text)['public']===''&&str_contains(whatsappShareUrls($text)['message'],'Banco QA'),'Text-only required a public URL or encryption key.');}
 finally{putenv('NEXO_PUBLIC_URL='.$savedUrl);putenv('NEXO_MAIL_ENCRYPTION_KEY='.$savedKey);}
 wsCheck((string)$db->query('SELECT exchange_rate FROM accounting_invoices WHERE id='.$invoice)->fetchColumn()==='50.00','Historical invoice rate changed.');
+$db->prepare('UPDATE company_whatsapp_settings SET message_template_invoice=? WHERE company_id=1')->execute(['Total: {total}']);
+$plainSource=emailSource($db,'invoice',$invoice);$expected='Total: '.decimalDisplay((string)$plainSource['total_amount']).' '.emailMessageCurrency($plainSource['currency_code']);
+[$previewCode,$previewBody]=authTestRequest($s,$url.'&'.http_build_query(['preview_messages'=>'1','documents'=>['message:invoice']]),$cookie);
+wsCheck($previewCode===200&&json_decode($previewBody,true)['message']===$expected,'WhatsApp preview inserts unconfigured content.');
+wsCheck(authTestRequest($s,$url,$cookie,$fresh(['message']))[0]===303,'WhatsApp without rate variables failed.');
+$plainRow=$db->query('SELECT * FROM document_share_links ORDER BY id DESC LIMIT 1')->fetch();
+wsCheck(whatsappShareUrls($plainRow)['message']===$expected,'Prepared WhatsApp text adds unconfigured rates or text.');
 echo "PASS: WhatsApp texto solo sin URL/clave, mensaje con PDF, PDF solo, productos/total/tasas, confirmación, plantilla de empresa y reintentos sin duplicados. Sin abrir chats reales.\n";
