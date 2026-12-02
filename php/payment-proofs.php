@@ -50,11 +50,17 @@ final class PaymentProofUpload
         catch (RuntimeException $error) { throw new InvalidArgumentException($error->getMessage(), 0, $error); }
         foreach($this->groups[$group] as $upload){
             $hash=hash_file('sha256',$upload['tmp']);
-            $q=$db->prepare('SELECT id FROM payment_proofs WHERE '.$field.'=? AND content_hash=?');$q->execute([$id,$hash]);if($q->fetchColumn())continue;
+            $q=$db->prepare('SELECT id,storage_key,byte_size FROM payment_proofs WHERE '.$field.'=? AND content_hash=? FOR UPDATE');$q->execute([$id,$hash]);$existing=$q->fetch();
+            if($existing){
+                $oldPath=paymentProofPath($existing['storage_key']);clearstatcache(true,$oldPath);
+                if(is_file($oldPath)&&is_readable($oldPath)&&filesize($oldPath)===(int)$existing['byte_size']&&hash_equals($hash,(string)@hash_file('sha256',$oldPath)))continue;
+            }
             $key=bin2hex(random_bytes(32));$path=paymentProofPath($key);
             if(!move_uploaded_file($upload['tmp'],$path))throw new InvalidArgumentException('No se pudo guardar el comprobante. Vuelve a seleccionarlo.');
             $this->paths[]=$path;
-            $db->prepare('INSERT INTO payment_proofs('.$field.',storage_key,filename,mime_type,byte_size,content_hash) VALUES(?,?,?,?,?,?)')->execute([$id,$key,$upload['filename'],$upload['mime_type'],$upload['byte_size'],$hash]);
+            // Recover a missing file without duplicating the proof or breaking its existing links.
+            if($existing)$db->prepare('UPDATE payment_proofs SET storage_key=?,filename=?,mime_type=?,byte_size=? WHERE id=? AND '.$field.'=?')->execute([$key,$upload['filename'],$upload['mime_type'],$upload['byte_size'],$existing['id'],$id]);
+            else $db->prepare('INSERT INTO payment_proofs('.$field.',storage_key,filename,mime_type,byte_size,content_hash) VALUES(?,?,?,?,?,?)')->execute([$id,$key,$upload['filename'],$upload['mime_type'],$upload['byte_size'],$hash]);
         }
     }
     public function commit(): void {$this->committed=true;}
@@ -81,9 +87,13 @@ function renderPaymentProof(PDO $db,string $kind,int $id,int $proof): never
 {
     if($_SERVER['REQUEST_METHOD']!=='GET')authStop(405,'Esta dirección solo permite consultar comprobantes.');
     [, $field]=paymentProofTarget($kind);$q=$db->prepare('SELECT * FROM payment_proofs WHERE id=? AND '.$field.'=?');$q->execute([$proof,$id]);$row=$q->fetch();
-    if(!$row||!is_file($path=paymentProofPath($row['storage_key'])))authStop(404,'El comprobante no está disponible.');
-    header('Content-Type: '.$row['mime_type']);header('Content-Length: '.filesize($path));
+    if(!$row)authStop(404,'El comprobante no está disponible.');
+    $file=@fopen(paymentProofPath($row['storage_key']),'rb');
+    if($file===false){error_log('Comprobante no accesible: proof_id='.(int)$row['id'].' company_id='.(int)$row['company_id']);authStop(404,'El archivo del comprobante no está disponible en el almacenamiento. Solicita a administración revisar los archivos del servidor o volver a adjuntarlo desde el pago.');}
+    $stat=fstat($file);
+    if(!$stat||$stat['size']!==(int)$row['byte_size']){fclose($file);error_log('Comprobante incompleto: proof_id='.(int)$row['id']);authStop(503,'El archivo del comprobante está incompleto. Vuelve a adjuntarlo desde el pago.');}
+    header('Content-Type: '.$row['mime_type']);header('Content-Length: '.$stat['size']);
     header("Content-Disposition: ".(($_GET['download']??'')==='1'?'attachment':'inline')."; filename=\"comprobante\"; filename*=UTF-8''".rawurlencode($row['filename']));
     header("Content-Security-Policy: sandbox; default-src 'none'");
-    if(session_status()===PHP_SESSION_ACTIVE)session_write_close();readfile($path);exit;
+    if(session_status()===PHP_SESSION_ACTIVE)session_write_close();fpassthru($file);fclose($file);exit;
 }

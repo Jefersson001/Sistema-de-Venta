@@ -16,6 +16,14 @@ La migración crea y registra la tabla `payment_proofs` con aislamiento y audito
 
 Si un formulario contiene errores, el navegador requiere volver a seleccionar el comprobante. Reenviar la clave de creación de un pago conserva el pago original; adjuntar nuevamente un archivo de contenido idéntico al mismo movimiento no crea otra copia.
 
+## Si un comprobante no abre
+
+El estado del pago no bloquea la consulta: un archivo autorizado puede abrirse y descargarse en borrador, en proceso o pagado. Los permisos y la relación entre el comprobante, el pago y la empresa se comprueban igualmente.
+
+Los registros de `payment_proofs` contienen los metadatos; las imágenes y PDF están en el almacenamiento privado (`NEXO_PAYMENT_PROOF_DIR`, o `php/uploads/payment-proofs/` si no se configuró). Si existe el registro pero falta el archivo o no se puede leer, la pantalla informa del problema de almacenamiento y se registra el ID para diagnóstico. Los archivos con tamaño incompleto tampoco se descargan como si fueran válidos.
+
+Revisa el volumen persistente y sus respaldos en el servidor (ver `actualizaciones-dokploy.md`). También se puede adjuntar nuevamente el mismo original desde el pago: si su archivo falta o está dañado, se recupera conservando el ID y los enlaces del comprobante, sin modificar el importe, estado o conciliación del pago. Un archivo perdido requiere el original o un respaldo; no se reconstruye desde los metadatos SQL.
+
 ## Validación
 
 ```powershell

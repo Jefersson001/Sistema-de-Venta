@@ -19,6 +19,8 @@ try{
     $method=(int)$db->query("SELECT id FROM accounting_payment_methods WHERE system_key='manual'")->fetchColumn();
     $settings=accountingCurrencies($db);$currency=$settings['primary_code'];
     $currencies=$db->query('SELECT code,id FROM accounting_currencies')->fetchAll(PDO::FETCH_KEY_PAIR);
+    // Keep the financial regression fixture independent of the source company's live rates.
+    $db->exec('DELETE FROM accounting_currency_rates WHERE company_id=1');
     $db->prepare("INSERT INTO accounting_currency_rates(currency_id,base_currency_id,rate_date,rate) VALUES(?,?,'2020-01-01',100)")->execute([$currencies[$settings['alternate_code']],$currencies[$currency]]);
     $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aDbcAAAAASUVORK5CYII=');
     foreach(['png'=>$png,'pdf'=>"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF",'bad'=>'<?php echo 1; ?>']as$key=>$bytes){$files[$key]=tempnam(sys_get_temp_dir(),'proof-file-');file_put_contents($files[$key],$bytes);}
@@ -38,7 +40,23 @@ try{
     [$code,$bytes]=authTestRequest($s,$url.'&proof='.$proof,$cookie);proofExpect($code===200&&$bytes===$png,'Proof viewing failed.');
     [$code]=authTestRequest($s,$url.'&proof='.$proof,$anon);proofExpect($code===303,'Anonymous proof exposed.');
     [$code]=authTestRequest($s,$url.'&proof=999999999',$cookie);proofExpect($code===404,'Wrong proof accepted.');
-    transitionAccountingPayment($db,$payment,1,'post_payment');transitionAccountingPayment($db,$payment,2,'settle_payment');$before=loadAccountingPayment($db,$payment);
+    transitionAccountingPayment($db,$payment,1,'post_payment');
+    $pendingPayment=loadAccountingPayment($db,$payment);proofExpect($pendingPayment['status']==='pending','Expected payment in progress.');
+    foreach(['','&download=1'] as $download){[$code,$bytes]=authTestRequest($s,$url.'&proof='.$proof.$download,$cookie);proofExpect($code===200&&$bytes===$png,'Pending payment blocks opening/downloading a proof.');}
+    // Simulate a missing physical file only inside this isolated test's upload directory.
+    $key=$db->query('SELECT storage_key FROM payment_proofs WHERE id='.$proof)->fetchColumn();$path=$s['sessions'].'/payment-proofs/'.$key.'.bin';
+    proofExpect(realpath(dirname($path))===realpath($s['sessions'].'/payment-proofs')&&is_file($path),'Unsafe test proof path.');unlink($path);
+    [$code,$body]=authTestRequest($s,$url.'&proof='.$proof,$cookie);proofExpect($code===404&&str_contains($body,'almacenamiento'),'Missing file lacks an actionable error.');
+    [$code]=proofPost($s,$url,$cookie,$common+['action'=>'add_payment_proof']+$upload);proofExpect($code===303,'Could not reattach the missing proof.');
+    $restored=loadPaymentProofs($db,'payment',$payment);proofExpect(count($restored)===1&&(int)$restored[0]['id']===$proof,'Repair duplicated the proof or changed its link.');
+    [$code,$bytes]=authTestRequest($s,$url.'&proof='.$proof,$cookie);proofExpect($code===200&&$bytes===$png,'Repaired proof still fails to open.');
+    $key=$db->query('SELECT storage_key FROM payment_proofs WHERE id='.$proof)->fetchColumn();file_put_contents($s['sessions'].'/payment-proofs/'.$key.'.bin','broken');
+    [$code]=authTestRequest($s,$url.'&proof='.$proof,$cookie);proofExpect($code===503,'Truncated proof served as valid content.');
+    [$code]=proofPost($s,$url,$cookie,$common+['action'=>'add_payment_proof']+$upload);proofExpect($code===303,'Could not repair damaged proof.');
+    [$code,$bytes]=authTestRequest($s,$url.'&proof='.$proof.'&download=1',$cookie);proofExpect($code===200&&$bytes===$png,'Repaired proof download failed.');
+    $afterRepair=loadAccountingPayment($db,$payment);proofExpect($afterRepair['status']===$pendingPayment['status']&&$afterRepair['amount']===$pendingPayment['amount']&&$afterRepair['version']===$pendingPayment['version'],'Repair altered payment status, amount or version.');
+    transitionAccountingPayment($db,$payment,2,'settle_payment');$before=loadAccountingPayment($db,$payment);
+    [$code,$bytes]=authTestRequest($s,$url.'&proof='.$proof,$cookie);proofExpect($code===200&&$bytes===$png,'Settled payment blocks opening a proof.');
     [$code]=proofPost($s,$url,$cookie,$common+['action'=>'add_payment_proof','proof_files[0]'=>new CURLFile($files['pdf'],'application/pdf','recibo.pdf')]);
     $after=loadAccountingPayment($db,$payment);proofExpect($code===303&&count(loadPaymentProofs($db,'payment',$payment))===2&&$after['amount']===$before['amount']&&$after['status']===$before['status'],'Adding proof changed confirmed money.');
     [$code,$body]=proofPost($s,$url,$cookie,$common+['action'=>'add_payment_proof','proof_files[0]'=>new CURLFile($files['bad'],'image/png','falso.png')]);proofExpect($code===200&&str_contains($body,'formato no admitido')&&count(loadPaymentProofs($db,'payment',$payment))===2,'Fake proof accepted.');
