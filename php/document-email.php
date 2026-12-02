@@ -86,6 +86,7 @@ function emailRequireResendConfirmation(PDO $db,string $kind,int $id,int $compan
     $previous=emailPreviousDelivery($db,$kind,$id,$company);
     if($previous&&(($input['confirm_resend']??'')!=='yes'||($input['previous_log_id']??null)!==(string)$previous['id']))throw new EmailResendConfirmationRequired('Existe un envío previo. Confirma si deseas volver a enviar el correo.',409);
 }
+function emailMessageCurrency(string $code): string {return $code==='USD'?'$':$code;}
 function emailMessageRates(PDO $db,array $row,bool $stock,int $company): array {
     $now=new DateTimeImmutable('now',new DateTimeZone('America/Caracas'));$today=$now->format('Y-m-d');
     $from=$row['currency_primary_code']??null;$to=$row['currency_alternate_code']??null;
@@ -94,12 +95,12 @@ function emailMessageRates(PDO $db,array $row,bool $stock,int $company): array {
     $formatDate=static fn(string $date):string=>(new DateTimeImmutable($date))->format('d/m/Y');
     if(!$stock&&$from&&$to&&!empty($row['exchange_rate'])&&bccomp((string)$row['exchange_rate'],'0',2)>0){
         $date=$row['exchange_rate_date']??$row['invoice_date']??$row['order_date']??null;
-        $historical='1 '.$from.' = '.decimalDisplay((string)$row['exchange_rate']).' '.$to;
+        $historical='1 '.emailMessageCurrency($from).' = '.decimalDisplay((string)$row['exchange_rate']).' '.emailMessageCurrency($to);
         if($date)$historical.=' ('.(!empty($row['exchange_rate_date'])?'fecha valor: ':'fecha del documento: ').$formatDate($date).')';
     }
     if($from&&$to){
         try{$snapshot=currencyRateSnapshot($db,$from,$to,$today,$company);}catch(InvalidArgumentException){$snapshot=null;}
-        if($snapshot)$current='1 '.$from.' = '.decimalDisplay((string)$snapshot['rate']).' '.$to.' (fecha valor: '.$formatDate($snapshot['rate_date']).'; envío: '.$now->format('d/m/Y').')';
+        if($snapshot)$current='1 '.emailMessageCurrency($from).' = '.decimalDisplay((string)$snapshot['rate']).' '.emailMessageCurrency($to).' (fecha valor: '.$formatDate($snapshot['rate_date']).'; envío: '.$now->format('d/m/Y').')';
     }
     return ['{tasa_factura}'=>$historical,'{tasa_actual}'=>$current,'{fecha_envio}'=>$now->format('d/m/Y H:i')];
 }
@@ -109,12 +110,12 @@ function emailMessageBalances(PDO $db,array $invoice,string $kind): array {
     $debt=paymentDebtPosition($db,$invoice);
     $balance=($invoice['status']==='cancel'||($invoice['payment_state']??'')==='reversed')?'0.00':$debt['unpaid'];
     if(bccomp($balance,'0',2)<0)$balance='0.00';
-    return ['{total_abonado}'=>decimalDisplay($debt['settled']).' '.$debt['currency'],
-        '{saldo_pendiente}'=>decimalDisplay($balance).' '.$debt['currency']];
+    return ['{total_abonado}'=>decimalDisplay($debt['settled']).' '.emailMessageCurrency($debt['currency']),
+        '{saldo_pendiente}'=>decimalDisplay($balance).' '.emailMessageCurrency($debt['currency'])];
 }
 function emailRenderedMessage(PDO $db,array $record,string $kind,array $settings,?array $choices=null,array $extraVariables=[],?array $documentData=null): string {
     $choices??=emailSourceChoices($db,$record,$kind);$choice=$choices[$record['email_default']];$model=transferRouteModel($choice['source']);if(!$model)throw new InvalidArgumentException('Documento no disponible.');
-    $data=$documentData??businessDocumentData($db,$model,(int)$record['id']);$row=$data['row'];$stock=$data['stock'];$currency=$stock?'':(string)$row['currency_code'];$products=[];
+    $data=$documentData??businessDocumentData($db,$model,(int)$record['id']);$row=$data['row'];$stock=$data['stock'];$currency=$stock?'':emailMessageCurrency((string)$row['currency_code']);$products=[];
     foreach($data['lines'] as $line){
         $quantity=(string)($stock?($row['status']==='done'?$line['quantity']:$line['demand']):$line['quantity']);if(str_contains($quantity,'.'))$quantity=rtrim(rtrim($quantity,'0'),'.');
         $text='• '.$line['product_name'].' — Cantidad: '.$quantity;
@@ -122,11 +123,7 @@ function emailRenderedMessage(PDO $db,array $record,string $kind,array $settings
         $products[]=$text;
     }
     $template=companyMailMessageTemplate($settings['message_template'],array_keys($extraVariables));
-    // Add missing rate lines beside the total without changing saved custom text.
-    if(!$stock){
-        $rateLines=[];if(!str_contains($template,'{tasa_factura}'))$rateLines[]='Tasa del documento: {tasa_factura}';if(!str_contains($template,'{tasa_actual}'))$rateLines[]='Tasa vigente al envío: {tasa_actual}';
-        if($rateLines){$extra="\n".implode("\n",$rateLines);$position=strpos($template,'{total}');$template=$position===false?$template."\n".$extra:substr_replace($template,'{total}'.$extra,$position,strlen('{total}'));}
-    }
+    // Respect the saved template: rates are expanded only when explicitly requested.
     $variables=[
         '{cliente}'=>$record['contact_name'],'{empresa}'=>$data['company']['name'],'{documento}'=>$record['name'],
         '{productos}'=>implode("\n",$products),'{total}'=>$stock?'Sin importe monetario en este documento':decimalDisplay((string)$row['total_amount']).' '.$currency,
