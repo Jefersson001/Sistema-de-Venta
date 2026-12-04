@@ -844,3 +844,32 @@
  .commercial-admin.community-portal .request-create-actions{display:flex;flex-direction:column-reverse;gap:10px}
  .commercial-admin.community-portal .request-create-actions .site-button{width:100%;min-height:48px;justify-content:center}
 }
+
+/* Sitio público comercial: ajustes visuales y móvil */
+.commercial-site .after-sale-grid article{padding:28px 26px;border:1px solid var(--c-line)}
+.commercial-site .faq-list{border-top:0}
+.commercial-site .hero-product-caption{justify-content:center;align-items:center;text-align:left}
+.commercial-site .hero-product-caption svg{flex-shrink:0}
+.commercial-site .site-footer .footer-top nav a{display:inline-flex;align-items:center;min-height:44px}
+.commercial-site .site-privacy summary{display:list-item;padding-block:10px;min-height:44px}
+.commercial-site .site-footer .site-brand{min-height:44px;align-items:center}
+@media(min-width:851px){.commercial-site .mobile-side-note{bottom:-22px;right:-12px}}
+@media(max-width:850px){
+    .commercial-js .site-header nav#site-navigation{flex-direction:column;align-items:stretch;gap:0;padding:6px 0 14px}
+    .commercial-site .site-header nav#site-navigation>a:not(.site-button){display:flex;align-items:center;min-height:50px;border-bottom:1px solid var(--c-line);font-size:1rem}
+    .commercial-site .site-header nav#site-navigation>.site-button{justify-content:center;margin-top:14px;min-height:50px}
+    .commercial-site .module-tabs{scroll-snap-type:x proximity;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent);padding-right:40px}
+    .commercial-site .module-tabs::-webkit-scrollbar{display:none}
+    .commercial-site .module-tabs a{scroll-snap-align:start}
+}
+@media(max-width:600px){
+    .commercial-site .after-sale-grid article{padding:22px 20px}
+    .commercial-site .after-sale-grid article>svg{margin-bottom:14px}
+    .commercial-site .mobile-benefits~.site-button,.commercial-site .mobile-grid .site-button.button-dark{display:flex;justify-content:center;width:100%}
+    .commercial-site .plan-featured{padding-top:42px}
+    .commercial-site .plan-description{margin-bottom:6px}
+    .commercial-site .plan-price strong{font-size:2.5rem;margin:2px 0 4px}
+    .commercial-site .footer-top nav{gap:0 22px}
+}
+.commercial-site .faq-list summary::after{top:50%;line-height:1;transform:translateY(-50%)}
+@media(min-width:601px) and (max-width:850px){.commercial-site .mobile-side-note{position:relative;right:auto;bottom:auto;margin-top:18px;text-align:center}}
