@@ -47,9 +47,12 @@ try{
     $key=$db->query('SELECT storage_key FROM payment_proofs WHERE id='.$proof)->fetchColumn();$path=$s['sessions'].'/payment-proofs/'.$key.'.bin';
     proofExpect(realpath(dirname($path))===realpath($s['sessions'].'/payment-proofs')&&is_file($path),'Unsafe test proof path.');unlink($path);
     [$code,$body]=authTestRequest($s,$url.'&proof='.$proof,$cookie);proofExpect($code===404&&str_contains($body,'almacenamiento'),'Missing file lacks an actionable error.');
+    proofExpect(str_contains($body,'Comprobante no disponible')&&str_contains($body,'| Konta')&&!str_contains($body,'Vent-As')&&preg_match('/href="([^"]*)">Volver al pago</',$body,$back)===1&&!str_contains($back[1],'proof=')&&str_contains(html_entity_decode($back[1]),'id='.$payment),'Missing file page does not return to its payment.');
+    [$code,$form]=authTestRequest($s,$url,$cookie);proofExpect($code===200&&str_contains($form,'payment-proof-missing')&&!str_contains($form,'&amp;proof='.$proof.'"'),'The list still offers a missing proof.');
     [$code]=proofPost($s,$url,$cookie,$common+['action'=>'add_payment_proof']+$upload);proofExpect($code===303,'Could not reattach the missing proof.');
     $restored=loadPaymentProofs($db,'payment',$payment);proofExpect(count($restored)===1&&(int)$restored[0]['id']===$proof,'Repair duplicated the proof or changed its link.');
     [$code,$bytes]=authTestRequest($s,$url.'&proof='.$proof,$cookie);proofExpect($code===200&&$bytes===$png,'Repaired proof still fails to open.');
+    [$code,$form]=authTestRequest($s,$url,$cookie);proofExpect($code===200&&!str_contains($form,'payment-proof-missing'),'A repaired proof is still marked as missing.');
     $key=$db->query('SELECT storage_key FROM payment_proofs WHERE id='.$proof)->fetchColumn();file_put_contents($s['sessions'].'/payment-proofs/'.$key.'.bin','broken');
     [$code]=authTestRequest($s,$url.'&proof='.$proof,$cookie);proofExpect($code===503,'Truncated proof served as valid content.');
     [$code]=proofPost($s,$url,$cookie,$common+['action'=>'add_payment_proof']+$upload);proofExpect($code===303,'Could not repair damaged proof.');

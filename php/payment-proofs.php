@@ -73,7 +73,23 @@ function paymentProofInput(array $input,array $files,bool $grouped=false): array
 function paymentProofBatch(array $input): ?PaymentProofUpload {return ($input['_proofs']??null) instanceof PaymentProofUpload?$input['_proofs']:null;}
 function loadPaymentProofs(PDO $db,string $kind,int $id): array
 {
-    [, $field]=paymentProofTarget($kind);$q=$db->prepare('SELECT id,filename,mime_type,byte_size,created_at FROM payment_proofs WHERE '.$field.'=? ORDER BY id');$q->execute([$id]);return $q->fetchAll();
+    [, $field]=paymentProofTarget($kind);$q=$db->prepare('SELECT id,filename,mime_type,byte_size,created_at,storage_key FROM payment_proofs WHERE '.$field.'=? ORDER BY id');$q->execute([$id]);$rows=$q->fetchAll();
+    // Flag files lost from disk (e.g. a redeploy without a persistent volume) so the list does not offer broken links.
+    foreach($rows as &$row){$row['available']=paymentProofFileAvailable($row['storage_key'],(int)$row['byte_size']);unset($row['storage_key']);}unset($row);
+    return $rows;
+}
+function paymentProofFileAvailable(string $key,int $size): bool
+{
+    try{$path=paymentProofPath($key);}catch(RuntimeException){return false;}
+    clearstatcache(true,$path);return is_file($path)&&is_readable($path)&&@filesize($path)===$size;
+}
+/** Same payment/treasury page without the proof parameters; only a local path is accepted. */
+function paymentProofReturnUrl(): string
+{
+    $uri=(string)($_SERVER['REQUEST_URI']??'');$path=(string)parse_url($uri,PHP_URL_PATH);
+    if($path===''||!str_starts_with($path,'/')||str_starts_with($path,'//'))return authBasePath().'/index.php';
+    parse_str((string)parse_url($uri,PHP_URL_QUERY),$query);unset($query['proof'],$query['download']);
+    return $path.($query?'?'.http_build_query($query):'');
 }
 function addPaymentProofs(PDO $db,string $kind,int $id,array $files): void
 {
@@ -89,9 +105,9 @@ function renderPaymentProof(PDO $db,string $kind,int $id,int $proof): never
     [, $field]=paymentProofTarget($kind);$q=$db->prepare('SELECT * FROM payment_proofs WHERE id=? AND '.$field.'=?');$q->execute([$proof,$id]);$row=$q->fetch();
     if(!$row)authStop(404,'El comprobante no está disponible.');
     $file=@fopen(paymentProofPath($row['storage_key']),'rb');
-    if($file===false){error_log('Comprobante no accesible: proof_id='.(int)$row['id'].' company_id='.(int)$row['company_id']);authStop(404,'El archivo del comprobante no está disponible en el almacenamiento. Solicita a administración revisar los archivos del servidor o volver a adjuntarlo desde el pago.');}
+    if($file===false){error_log('Comprobante no accesible: proof_id='.(int)$row['id'].' company_id='.(int)$row['company_id']);authStop(404,'El archivo de este comprobante ya no está en el almacenamiento del servidor. Vuelve a adjuntar el original desde el pago con «Adjuntar otro comprobante»: el importe y el estado del pago no cambian.',false,paymentProofReturnUrl(),'Comprobante no disponible','Volver al pago');}
     $stat=fstat($file);
-    if(!$stat||$stat['size']!==(int)$row['byte_size']){fclose($file);error_log('Comprobante incompleto: proof_id='.(int)$row['id']);authStop(503,'El archivo del comprobante está incompleto. Vuelve a adjuntarlo desde el pago.');}
+    if(!$stat||$stat['size']!==(int)$row['byte_size']){fclose($file);error_log('Comprobante incompleto: proof_id='.(int)$row['id']);authStop(503,'El archivo del comprobante está incompleto. Vuelve a adjuntarlo desde el pago.',false,paymentProofReturnUrl(),'Comprobante incompleto','Volver al pago');}
     header('Content-Type: '.$row['mime_type']);header('Content-Length: '.$stat['size']);
     header("Content-Disposition: ".(($_GET['download']??'')==='1'?'attachment':'inline')."; filename=\"comprobante\"; filename*=UTF-8''".rawurlencode($row['filename']));
     header("Content-Security-Policy: sandbox; default-src 'none'");
