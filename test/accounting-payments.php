@@ -5,6 +5,7 @@ if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
 require_once dirname(__DIR__).'/php/connection.php';require_once dirname(__DIR__).'/php/payments-repository.php';require_once dirname(__DIR__).'/php/dashboard-repository.php';
 require_once dirname(__DIR__).'/php/cash-flow-repository.php';
 require_once __DIR__.'/treasury-cleanup.php';
+require_once dirname(__DIR__).'/php/bcv-sync.php';
 $db=createDatabaseConnection();$prefix='Test pagos '.bin2hex(random_bytes(8));$cookie=tempnam(sys_get_temp_dir(),'payments-');$f=[];$orders=[];$payments=[];
 function payCheck(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
 function payRequest(string $path,string $cookie,?array $post=null):array{
@@ -15,6 +16,8 @@ function payToken(string $html):string{payCheck(preg_match('/name="csrf" value="
 function payCreated(array $r):int{payCheck($r[0]===303&&preg_match('/id=(\d+)/',$r[2],$m)===1,'Falló una acción: '.strip_tags($r[1]));return(int)$m[1];}
 function payInvoice(PDO $db,int $id):array{$q=$db->prepare('SELECT * FROM accounting_invoices WHERE id=?');$q->execute([$id]);return$q->fetch();}
 try{
+    // Tasa fija del día: la base aislada copia la tasa BCV real y las facturas toman la tasa guardada, no la del formulario.
+    foreach(['-1 day','today'] as $offset)bcvApplyPublication($db,['rate'=>'100.00','effective_date'=>(new DateTimeImmutable(commerceToday()))->modify($offset)->format('Y-m-d'),'source'=>'bcv']);
     $baseline=loadDashboard($db);$cashRange=cashFlowRange([]);$cashBaseline=array_column(loadCashFlowSummary($db,$cashRange)['currencies'],null,'code');$roles=array_flip($db->query('SELECT id,system_key FROM contact_types WHERE system_key IS NOT NULL')->fetchAll(PDO::FETCH_KEY_PAIR));
     foreach(['client','other','supplier'] as $role){$db->prepare('INSERT INTO contacts(name,type_id) VALUES(?,?)')->execute([$prefix.$role,$roles[$role==='supplier'?'supplier':'client']]);$f[$role]=(int)$db->lastInsertId();}
     $db->prepare("INSERT INTO accounting_payment_accounts(name,account_type) VALUES (?,'cash')")->execute([$prefix.' account']);$f['account']=(int)$db->lastInsertId();
