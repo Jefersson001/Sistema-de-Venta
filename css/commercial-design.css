@@ -735,3 +735,48 @@
  .commercial-portal.community-portal .demo-entry-overview .demo-time form .site-button{margin-left:-4px}
  .commercial-portal.community-portal .demo-first-login summary small{display:none}
 }
+
+/* Portal sin sesión (iniciar sesión / crear cuenta) */
+.commercial-portal:not(.community-portal) .portal-forgot-link{justify-self:start;align-self:flex-start;display:inline-flex;align-items:center;min-height:44px;margin-top:-6px;font-size:.875rem}
+@media(max-width:850px){
+ /* En el teléfono el formulario va justo después del título; los pasos quedan debajo */
+ .commercial-portal:not(.community-portal) .portal-auth-grid{gap:0}
+ .commercial-portal:not(.community-portal) .portal-intro{display:contents}
+ .commercial-portal:not(.community-portal) .portal-intro>.site-eyebrow{margin:0 0 10px}
+ .commercial-portal:not(.community-portal) .portal-intro h1{margin:0 0 12px}
+ .commercial-portal:not(.community-portal) .portal-intro>p:not(.site-eyebrow){margin:0}
+ .commercial-portal:not(.community-portal) .demo-form-card{order:1;margin-top:22px}
+ .commercial-portal:not(.community-portal) .portal-intro .demo-journey{order:2;margin:28px 0 0}
+ .commercial-portal:not(.community-portal) .site-header nav a{display:inline-flex;align-items:center;min-height:44px}
+ .commercial-portal:not(.community-portal) .portal-footer a{display:inline-flex;align-items:center;min-height:44px}
+}
+@media(max-width:600px){
+ .commercial-portal:not(.community-portal) .portal-intro h1{font-size:1.75rem;line-height:1.15}
+ .commercial-portal:not(.community-portal) .demo-form-card{padding:22px 18px}
+ .commercial-portal:not(.community-portal) .demo-form :is(input:not([type=checkbox]),select,textarea){font-size:16px}
+ .commercial-portal:not(.community-portal) .demo-form .site-button{width:100%;min-height:48px;justify-content:center}
+ .commercial-portal:not(.community-portal) .form-footnote{text-align:left}
+}
+.commercial-portal .site-brand,.commercial-admin-access .site-brand{min-height:44px;display:inline-flex;align-items:center}
+
+/* Ficha de solicitud y asistente «Configurar» en el teléfono */
+@media(max-width:600px){
+ /* Pestañas visibles completas en dos columnas, sin desplazamiento lateral */
+ .commercial-portal.community-portal .request-detail-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:6px 8px;overflow:visible}
+ .commercial-portal.community-portal .request-detail-tabs a{justify-content:center;min-height:44px;padding:8px 6px;margin:0;border-bottom:0;border-radius:8px;white-space:normal;text-align:center;line-height:1.25}
+ .commercial-portal.community-portal .request-detail-tabs a[aria-current=page]{background:#e9f7f0}
+ /* Dentro del asistente el aviso «Continuar configuración» repite la misma acción */
+ .commercial-portal.community-portal .community-content:has(.setup-layout) .demo-next-step{display:none}
+ /* Sin tarjetas anidadas: los campos recuperan el ancho */
+ .commercial-portal.community-portal .preparation-request-panel .setup-layout>.workspace-section{border:0;border-radius:0;box-shadow:none;background:none;padding:0}
+ .commercial-portal.community-portal .preparation-request-panel .setup-layout>.setup-navigation{padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid #e8eef5}
+ /* Acciones del paso apiladas; la principal primero */
+ .commercial-portal.community-portal .setup-step-form .admin-request-actions{display:flex;flex-direction:column-reverse;gap:10px;margin:20px 0 0;padding:16px 0 0}
+ .commercial-portal.community-portal .request-detail-tabs a{flex-wrap:wrap;column-gap:6px;row-gap:2px}
+ .commercial-portal.community-portal .request-detail-tabs .chat-unread{white-space:nowrap}
+ .commercial-portal.community-portal [data-request-panel=licencia]>.workspace-section{border:0;border-radius:0;box-shadow:none;background:none;padding:0}
+ .commercial-portal.community-portal .setup-step-form .admin-request-actions .site-button{width:100%;min-height:48px;justify-content:center}
+}
+/* Tutoriales sin contenido: mensaje breve, sin titular gigante */
+.commercial-portal.community-portal .tutorial-empty h2{font-size:1.25rem;line-height:1.3;margin-bottom:8px}
+.commercial-portal.community-portal .tutorial-empty p{margin:0;color:#526580}
