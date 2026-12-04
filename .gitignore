@@ -8,3 +8,11 @@
 /php/runtime/mail-key.php
 /vendor/
 /vent-as.sql
+
+# Capturas e informes que regeneran las pruebas de navegador (ver docs/sitio-comercial.md)
+/work/*-review/*.png
+/work/*-review/report.json
+/work/*-review/routes.json
+/work/mobile-audit/*.png
+/work/mobile-audit/*report.json
+/work/mobile-audit/routes.json
