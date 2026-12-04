@@ -22,6 +22,18 @@ function decimalDisplay(string $value): string
     return $whole.','.$fraction;
 }
 
+/**
+ * Display-only amount for screens: 1234567.8 → "1.234.567,80", optionally with
+ * the currency code. Text that is not a plain decimal (e.g. "—") is returned as is.
+ * Never use it for input values, CSV exports or data attributes read by scripts.
+ */
+function moneyDisplay(mixed $value, ?string $currency = null): string
+{
+    $text = trim((string)($value ?? ''));
+    if (preg_match('/^-?[0-9]+(?:\.[0-9]+)?$/D', $text)) $text = decimalDisplay($text);
+    return $text !== '' && $currency !== null && $currency !== '' ? $text.' '.$currency : $text;
+}
+
 /** Normalize input presentation without concealing an invalid extra fraction. */
 function decimalInput(string $value): string
 {

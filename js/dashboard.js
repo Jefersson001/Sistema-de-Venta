@@ -1,4 +1,6 @@
 for (const dashboard of document.querySelectorAll('[data-dashboard]')) {
+    // Display only (1.234,56); the endpoint keeps plain decimals.
+    const formatMoney=value=>{const text=String(value??'').trim(),match=/^(-?)(\d+)(?:\.(\d+))?$/.exec(text);return match?match[1]+match[2].replace(/\B(?=(\d{3})+(?!\d))/g,'.')+','+((match[3]||'')+'00').slice(0,2):text;};
     const updated = dashboard.querySelector('[data-dashboard-updated]');
     const error = dashboard.querySelector('[data-dashboard-error]');
     dashboard.querySelector('[data-dashboard-balances-link]')?.addEventListener('click', event => {
@@ -46,9 +48,9 @@ for (const dashboard of document.querySelectorAll('[data-dashboard]')) {
             const cards=section.currencies.map(amount=>{
                 const card=element('article','overview-card');card.append(element('span','overview-label',amount.code));const list=element('dl','cash-flow-account-totals');
                 const labels=section.includes_commissions?{balance:'Total por pagar',...(section.includes_suppliers?{supplier_balance:'Proveedores'}:{}),commission_pending:'Comisiones pendientes',...(section.includes_suppliers?{overdue:'Proveedores vencidos',not_due:'Proveedores por vencer',pending:'Pagos a proveedores en proceso'}:{})}:{balance:'Saldo pendiente',overdue:'Vencido',not_due:'Por vencer',pending:'Pagos en proceso'};
-                for(const [key,label] of Object.entries(labels)){const row=element('div');row.setAttribute('data-balance-kind',key);row.append(element('dt','',label),element('dd','',amount[key]));list.append(row);}const count=section.includes_commissions?(section.includes_suppliers?amount.count+' facturas de proveedores · ':'')+amount.commission_count+' comisiones con saldo':amount.count+' facturas con saldo';card.append(list,element('small','',count));return card;
+                for(const [key,label] of Object.entries(labels)){const row=element('div');row.setAttribute('data-balance-kind',key);row.append(element('dt','',label),element('dd','',formatMoney(amount[key])));list.append(row);}const count=section.includes_commissions?(section.includes_suppliers?amount.count+' facturas de proveedores · ':'')+amount.commission_count+' comisiones con saldo':amount.count+' facturas con saldo';card.append(list,element('small','',count));return card;
             });
-            if(!cards.length){const card=element('article','overview-card');card.append(element('span','overview-label',section.includes_commissions?'Total por pagar':'Saldo pendiente'),element('strong','','0.00'));cards.push(card);}
+            if(!cards.length){const card=element('article','overview-card');card.append(element('span','overview-label',section.includes_commissions?'Total por pagar':'Saldo pendiente'),element('strong','',formatMoney('0.00')));cards.push(card);}
             totals.replaceChildren(...cards);
         }
         if(commissions){
@@ -57,7 +59,7 @@ for (const dashboard of document.querySelectorAll('[data-dashboard]')) {
             const rows=event.detail.commissions.map(group=>{
                 const row=element('tr');const cell=element('td');const link=element('a','contact-name',group.seller_name);
                 link.href='../ventas/comisiones.php?'+params.toString()+'&seller_id='+encodeURIComponent(group.seller_id);cell.append(link);row.append(cell,element('td','',group.currency_code));
-                for(const key of ['sales_count','sales_amount','commission_generated','commission_earned','commission_paid','commission_pending','commission_overpaid'])row.append(element('td','',group[key]));
+                for(const key of ['sales_count','sales_amount','commission_generated','commission_earned','commission_paid','commission_pending','commission_overpaid'])row.append(element('td','',key==='sales_count'?group[key]:formatMoney(group[key])));
                 const action=element('td');const pay=element('a','contact-button','Pagar comisión');
                 pay.href='../ventas/pagos-comisiones.php?'+params.toString()+'&new=1&seller_id='+encodeURIComponent(group.seller_id)+'&commission_currency='+encodeURIComponent(group.currency_code);
                 if(group.can_pay)action.append(pay);row.append(action);

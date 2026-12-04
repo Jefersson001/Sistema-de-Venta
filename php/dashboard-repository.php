@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/payments-repository.php';
+require_once __DIR__.'/decimal.php';
 require_once __DIR__.'/operation-status-repository.php';
 require_once __DIR__.'/outstanding-repository.php';
 require_once __DIR__.'/commission-repository.php';
@@ -28,7 +29,7 @@ function loadDashboard(PDO $db): array
         foreach($rows as $i) {
             $balance=bcsub(bcsub($i['total_amount'],$i['credited'],2),$i['paid'],2);if(bccomp($balance,'0',2)<=0)continue;$code=$i['currency_code'];
             if($i['show_business'])$d[$key][$code]=bcadd($d[$key][$code]??'0.00',$balance,2);
-            if($i['due_date']&&$i['due_date']<$today){if($i['show_business'])$d['overdue']++;if($i['show_task']&&count($d['tasks'])<6)$d['tasks'][]=['label'=>$i['name'].' · '.$i['contact_name'],'detail'=>'Vencida · '.$balance.' '.$code,'href'=>'modules/contabilidad/index.php?type='.$type.'&id='.$i['id']];}
+            if($i['due_date']&&$i['due_date']<$today){if($i['show_business'])$d['overdue']++;if($i['show_task']&&count($d['tasks'])<6)$d['tasks'][]=['label'=>$i['name'].' · '.$i['contact_name'],'detail'=>'Vencida · '.moneyDisplay($balance,$code),'href'=>'modules/contabilidad/index.php?type='.$type.'&id='.$i['id']];}
         }
     }
     if(in_array('receivables',$d['allowed_metrics'],true)||in_array('payables',$d['allowed_metrics'],true))$d['allowed_metrics'][]='overdue';
@@ -92,5 +93,5 @@ function permissionDashboardCommissions(PDO $db,array $range): array
 }
 function dashboardMoney(array $amounts): string
 {
-    if(!$amounts)return '0.00';$parts=[];foreach($amounts as $currency=>$amount)$parts[]=$amount.' '.$currency;return implode(' · ',$parts);
+    if(!$amounts)return moneyDisplay('0.00');$parts=[];foreach($amounts as $currency=>$amount)$parts[]=moneyDisplay($amount,(string)$currency);return implode(' · ',$parts);
 }
