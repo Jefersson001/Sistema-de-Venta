@@ -78,7 +78,7 @@
 })();
 document.querySelectorAll('[data-demo-secret]').forEach(button=>button.addEventListener('click',()=>{
     const input=document.getElementById(button.dataset.demoSecret);if(!input)return;
-    const visible=input.type==='password';input.type=visible?'text':'password';button.setAttribute('aria-pressed',String(visible));button.textContent=visible?'Ocultar contraseña':'Mostrar contraseña';
+    const visible=input.type==='password';input.type=visible?'text':'password';button.setAttribute('aria-pressed',String(visible));button.textContent=visible?'Ocultar':'Mostrar';
 }));
 document.querySelectorAll('[data-demo-copy]').forEach(button=>button.addEventListener('click',async()=>{
     const input=document.getElementById(button.dataset.demoCopy);if(!input)return;
