@@ -18,7 +18,7 @@ provisionCheck($code===200&&str_contains($html,'setup-step-form')&&!str_contains
 provisionCheck(count(demoSetupState($db,$id)['steps'])===count($originalSteps)-1,'Reopening discarded unrelated progress.');
 foreach(['inventory_warehouses','inventory_categories','accounting_payment_accounts','business_company'] as $catalog)provisionCheck(demoSetupData($db,$env)[$catalog]===$improvementData[$catalog],'Reopening changed catalog '.$catalog);
 $settings=demoSetupData($db,$env)['accounting_currency_settings'][0];
-demoSetupSave($db,$id,(int)demoSetupState($db,$id)['version'],$adminId,'step',['step'=>'monedas','currency_version'=>$settings['version'],'primary_code'=>$settings['primary_code'],'alternate_code'=>$settings['alternate_code'],'rate'=>'123.45','rate_date'=>platformToday()]);
+demoSetupSave($db,$id,(int)demoSetupState($db,$id)['version'],$adminId,'step',['step'=>'monedas','currency_version'=>$settings['version'],'primary_code'=>$settings['primary_code'],'alternate_code'=>$settings['alternate_code'],'rate'=>'123.45','rate_date'=>date('Y-m-d',strtotime(platformToday().' -1 day'))]);
 provisionCheck(demoActivationReview($db,$env)['ready'],'Corrected configuration cannot be activated.');
 provisionCheck(count(demoSetupState($db,$id)['steps'])===count($originalSteps),'Correction did not restore reviewed progress.');
 $licenseBefore=platformLicense($db,(int)$env['organization_id']);

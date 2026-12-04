@@ -48,7 +48,7 @@ $portalSave=static function(string $step,array $input=[])use($db,$id,$accountId)
 $business=demoSetupData($db,$env)['business_company'][0];
 $portalSave('empresa',array_intersect_key($business,array_flip(['name','legal_name','tax_id','address','phone','email','website']))+['company_version'=>$business['version']]);
 $currencySettings=demoSetupData($db,$env)['accounting_currency_settings'][0];
-$portalSave('monedas',['primary_code'=>'USD','alternate_code'=>'VES','rate'=>'123.45','rate_date'=>platformToday(),'currency_version'=>$currencySettings['version']]);
+$portalSave('monedas',['primary_code'=>'USD','alternate_code'=>'VES','rate'=>'123.45','rate_date'=>date('Y-m-d',strtotime(platformToday().' -1 day')),'currency_version'=>$currencySettings['version']]);
 $portalSave('contactos',['reviewed'=>'1']);
 $portalSave('inventario',['warehouses'=>[['name'=>'Almacén cliente delegado','location'=>'Ubicación cliente']]]);
 [$code,$html]=authTestRequest($s,'/portal-demo.php?request='.$id.'&tab=preparacion&setup_step=tesoreria',$cookies['delegated']);
@@ -69,7 +69,7 @@ $clientBrowserEnv=getenv();$clientBrowserEnv['NEXO_TEST_BASE_URL']=$s['url'];$cl
 $clientBrowser=proc_open(['node',__DIR__.'/commercial-client-setup-ui.js'],[0=>['pipe','r'],1=>STDOUT,2=>STDERR],$clientPipes,dirname(__DIR__),$clientBrowserEnv,['bypass_shell'=>true,'create_new_console'=>false]);fclose($clientPipes[0]);provisionCheck(proc_close($clientBrowser)===0,'Client setup browser review failed.');
 // Finish the delegated flow and validate the customer's activation rights.
 $currencySettings=demoSetupData($db,$env)['accounting_currency_settings'][0];
-$portalSave('monedas',['primary_code'=>'USD','alternate_code'=>'VES','rate'=>'123.45','rate_date'=>platformToday(),'currency_version'=>$currencySettings['version']]);
+$portalSave('monedas',['primary_code'=>'USD','alternate_code'=>'VES','rate'=>'123.45','rate_date'=>date('Y-m-d',strtotime(platformToday().' -1 day')),'currency_version'=>$currencySettings['version']]);
 $portalSave('ventas',['terms'=>[['name'=>'Crédito cliente','days'=>'15']],'taxes'=>[['name'=>'Impuesto venta cliente','rate'=>'8.5']]]);
 $portalSave('compras',['taxes'=>[['name'=>'Impuesto compra cliente','rate'=>'3']]]);
 $portalSave('restaurante',['tables'=>[['area'=>'Salón cliente','name'=>'Mesa cliente','capacity'=>'4']]]);
