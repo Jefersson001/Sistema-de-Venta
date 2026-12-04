@@ -22,9 +22,9 @@ $invoiceCompletedOperations=count(array_filter($invoiceOperations,static fn(arra
         <?php require __DIR__ . '/invoice-status-actions.php'; ?>
     </div>
     <dl class="workspace-balance-summary" aria-label="Resumen de la factura">
-        <div><dt>Total de la factura</dt><dd><?= accountingEscape($record['total_amount'].' '.$record['currency_code']) ?></dd></div>
-        <div class="workspace-balance-paid"><dt>Pagado<?= $page['debt']['indexed']?' · referencia USD':'' ?></dt><dd><?= accountingEscape($page['debt']['settled'].' '.$page['debt']['currency']) ?></dd></div>
-        <div class="workspace-balance-due"><dt>Saldo sin pagar<?= $page['debt']['indexed']?' · referencia USD':'' ?></dt><dd><?= accountingEscape(($record['payment_state']==='reversed'?'0.00':$page['debt']['unpaid']).' '.$page['debt']['currency']) ?></dd></div>
+        <div><dt>Total de la factura</dt><dd><?= accountingEscape(moneyDisplay($record['total_amount'],$record['currency_code'])) ?></dd></div>
+        <div class="workspace-balance-paid"><dt>Pagado<?= $page['debt']['indexed']?' · referencia USD':'' ?></dt><dd><?= accountingEscape(moneyDisplay($page['debt']['settled'],$page['debt']['currency'])) ?></dd></div>
+        <div class="workspace-balance-due"><dt>Saldo sin pagar<?= $page['debt']['indexed']?' · referencia USD':'' ?></dt><dd><?= accountingEscape(moneyDisplay($record['payment_state']==='reversed'?'0.00':$page['debt']['unpaid'],$page['debt']['currency'])) ?></dd></div>
     </dl>
     <div class="contact-sheet quotation-sheet"><form id="invoice-details" method="post" action="index.php?type=<?= $page['type'] ?>&amp;id=<?= (int) $record['id'] ?>" data-invoice-rate-form data-rate-endpoint="<?= accountingEscape(authBasePath().'/tasa.php?invoice_id='.(int)$record['id']) ?>">
         <input type="hidden" name="csrf" value="<?= accountingEscape($page['csrf']) ?>"><input type="hidden" name="version" value="<?= (int) $record['version'] ?>">
@@ -54,18 +54,18 @@ $invoiceCompletedOperations=count(array_filter($invoiceOperations,static fn(arra
                     <tbody><?php foreach ($page['lines'] as $line): ?><tr>
                         <td><a class="contact-name" href="../inventario/index.php?id=<?= (int) $line['product_id'] ?>"><?= accountingEscape($line['product_name']) ?></a></td>
                         <td><?php if($credit && !$posted): ?><input form="invoice-details" name="credit_quantities[<?= (int)$line['id'] ?>]" inputmode="decimal" value="<?= accountingEscape($line['quantity']) ?>" aria-label="Cantidad a revertir"><?php else: ?><?= accountingEscape($line['quantity']) ?><?php endif; ?></td>
-                        <td><?= accountingEscape($line['unit_price']) ?></td><td><?= accountingEscape($line['tax_name'] ?? '—') ?></td><td><?= accountingEscape($line['base_amount']) ?></td>
-                        <?php if ($page['showCommission']): ?><td data-invoice-line-commission><?= accountingEscape($line['commission_amount']) ?></td><?php endif; ?>
-                        <td><?= accountingEscape($line['total_amount']) ?></td>
+                        <td><?= accountingEscape(moneyDisplay($line['unit_price'])) ?></td><td><?= accountingEscape($line['tax_name'] ?? '—') ?></td><td><?= accountingEscape(moneyDisplay($line['base_amount'])) ?></td>
+                        <?php if ($page['showCommission']): ?><td data-invoice-line-commission><?= accountingEscape(moneyDisplay($line['commission_amount'])) ?></td><?php endif; ?>
+                        <td><?= accountingEscape(moneyDisplay($line['total_amount'])) ?></td>
                     </tr><?php endforeach; ?></tbody>
                 </table></div>
                 <p class="section-subtitle">Los porcentajes e importes se conservan desde la orden de origen.</p>
                 <dl class="quotation-totals">
-                    <div><dt>Base imponible</dt><dd><?= accountingEscape($record['base_amount']) ?></dd></div>
-                    <?php if ($page['showCommission']): ?><div data-invoice-commission-total><dt>Comisión incluida</dt><dd><?= accountingEscape($page['commissionTotal']) ?> <?= accountingEscape($record['currency_code']) ?></dd></div><?php endif; ?>
-                    <div data-invoice-total><dt>Total</dt><dd><?= accountingEscape($record['total_amount']) ?></dd></div>
+                    <div><dt>Base imponible</dt><dd><?= accountingEscape(moneyDisplay($record['base_amount'],$record['currency_code'])) ?></dd></div>
+                    <?php if ($page['showCommission']): ?><div data-invoice-commission-total><dt>Comisión incluida</dt><dd><?= accountingEscape(moneyDisplay($page['commissionTotal'],$record['currency_code'])) ?></dd></div><?php endif; ?>
+                    <div data-invoice-total><dt>Total</dt><dd><?= accountingEscape(moneyDisplay($record['total_amount'],$record['currency_code'])) ?></dd></div>
                     <?php $currencyReference=invoiceCurrencyReference($record); ?>
-                    <div><dt>Referencia en otra moneda</dt><dd data-invoice-currency-reference><?= $currencyReference?accountingEscape($currencyReference['amount'].' '.$currencyReference['code']):'Sin tasa para convertir' ?></dd></div>
+                    <div><dt>Referencia en otra moneda</dt><dd data-invoice-currency-reference><?= $currencyReference?accountingEscape(moneyDisplay($currencyReference['amount'],$currencyReference['code'])):'Sin tasa para convertir' ?></dd></div>
                 </dl>
                 <?php if ($page['showCommission']): ?><p class="section-subtitle">La comisión ya está incluida en el precio; no aumenta el total. Su cobro, pago y ajustes se consultan en Comisiones.</p><?php endif; ?>
                 <?php require __DIR__ . '/invoice-payments.php'; ?>

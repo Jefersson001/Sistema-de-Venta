@@ -18,7 +18,7 @@ $cashFlowEscape = static fn(mixed $value): string => htmlspecialchars((string)$v
     <div class="cash-flow-grid" data-cash-flow-cards>
         <?php foreach (['income'=>'Ingresos', 'expense'=>'Egresos', 'net'=>'Diferencia','balance_start'=>'Saldo al inicio','balance_end'=>'Saldo disponible al cierre'] as $key=>$label): ?>
         <article class="overview-card cash-flow-card cash-flow-<?= $key ?>"><span class="overview-label"><?= $label ?></span><div class="cash-flow-amounts" data-cash-flow-amount="<?= $key ?>">
-            <?php if ($cashFlow): ?><?php foreach ($cashFlow['currencies'] as $currency): ?><p class="cash-flow-money"><strong><?= $cashFlowEscape($currency[$key]) ?></strong><span><?= $cashFlowEscape($currency['code']) ?></span></p><?php endforeach; ?><?php else: ?><p class="cash-flow-money">—</p><?php endif; ?>
+            <?php if ($cashFlow): ?><?php foreach ($cashFlow['currencies'] as $currency): ?><p class="cash-flow-money"><strong><?= $cashFlowEscape(moneyDisplay($currency[$key])) ?></strong><span><?= $cashFlowEscape($currency['code']) ?></span></p><?php endforeach; ?><?php else: ?><p class="cash-flow-money">—</p><?php endif; ?>
         </div><p><?= match ($key) { 'income'=>'Entradas externas del período.', 'expense'=>'Salidas externas del período.', 'balance_start'=>'Saldo antes de los movimientos del período.', 'balance_end'=>'Saldo acumulado hasta la fecha final.', default=>'Ingresos menos egresos, sin transferencias internas.' } ?></p></article>
         <?php endforeach; ?>
     </div>

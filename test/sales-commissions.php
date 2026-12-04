@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/http-session.php';
 if (PHP_SAPI!=='cli') { http_response_code(404);exit; }
-require_once dirname(__DIR__).'/php/connection.php';
+require_once dirname(__DIR__).'/php/connection.php';require_once dirname(__DIR__).'/php/decimal.php';
 require_once dirname(__DIR__).'/php/bcv-sync.php';
 require_once dirname(__DIR__).'/php/commission-repository.php';
 require_once dirname(__DIR__).'/php/commerce-repository.php';
@@ -15,9 +15,9 @@ function commissionReject(callable $action): void { try{$action();throw new Runt
 function commissionInvoiceView(string $html, string $amount, string $currency, string $total): void {
     $dom = new DOMDocument(); libxml_use_internal_errors(true); $dom->loadHTML('<?xml encoding="UTF-8">'.$html);
     $xpath = new DOMXPath($dom);
-    commissionCheck($xpath->query('//*[@data-invoice-line-commission][text()="'.$amount.'"]')->length===1,'La factura no muestra la comisión original de la línea.');
-    commissionCheck($xpath->query('//*[@data-invoice-commission-total]/dd[text()="'.$amount.' '.$currency.'"]')->length===1,'El total de comisión de la factura no coincide con sus líneas y moneda.');
-    commissionCheck($xpath->query('//*[@data-invoice-total]/dd[text()="'.$total.'"]')->length===1,'Se sumó nuevamente la comisión al total de la factura.');
+    commissionCheck($xpath->query('//*[@data-invoice-line-commission][text()="'.moneyDisplay($amount).'"]')->length===1,'La factura no muestra la comisión original de la línea.');
+    commissionCheck($xpath->query('//*[@data-invoice-commission-total]/dd[text()="'.moneyDisplay($amount,$currency).'"]')->length===1,'El total de comisión de la factura no coincide con sus líneas y moneda.');
+    commissionCheck($xpath->query('//*[@data-invoice-total]/dd[text()="'.moneyDisplay($total,$currency).'"]')->length===1,'Se sumó nuevamente la comisión al total de la factura.');
 }
 function commissionRequest(string $path,string $cookie,?array $post=null): array {
     $curl=testHttpCurl('http://localhost/project/modules/'.$path, $cookie ?? $cookieJar ?? $cookieFile ?? null);curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_COOKIEFILE=>$cookie,CURLOPT_COOKIEJAR=>$cookie,CURLOPT_TIMEOUT=>15]);

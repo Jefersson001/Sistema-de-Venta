@@ -1,4 +1,6 @@
 for (const widget of document.querySelectorAll('[data-cash-flow]')) {
+    // Display only (1.234,56); the endpoint keeps plain decimals.
+    const formatMoney=value=>{const text=String(value??'').trim(),match=/^(-?)(\d+)(?:\.(\d+))?$/.exec(text);return match?match[1]+match[2].replace(/\B(?=(\d{3})+(?!\d))/g,'.')+','+((match[3]||'')+'00').slice(0,2):text;};
     const form = widget.querySelector('[data-cash-flow-filter]');
     const period = form.querySelector('[name="period"]');
     const from = form.querySelector('[name="date_from"]');
@@ -58,7 +60,7 @@ for (const widget of document.querySelectorAll('[data-cash-flow]')) {
             const amounts = widget.querySelector(`[data-cash-flow-amount="${key}"]`);
             const rows = data.currencies.map(currency => {
                 const row = document.createElement('p'); row.className = 'cash-flow-money';
-                const amount = document.createElement('strong'); amount.textContent = currency[key];
+                const amount = document.createElement('strong'); amount.textContent = formatMoney(currency[key]);
                 const code = document.createElement('span'); code.textContent = currency.code;
                 row.append(amount, code); return row;
             });
@@ -75,7 +77,7 @@ for (const widget of document.querySelectorAll('[data-cash-flow]')) {
                 card.href=accountGrid.dataset.historyPrefix+'ingresos-egresos.php?'+applied.toString()+'&account_id='+encodeURIComponent(account.id);
                 const heading=element('div','cash-flow-account-heading');heading.append(element('h3','',account.name),element('span','module-status',account.account_type==='cash'?'Caja':'Banco'));card.append(heading);
                 for(const currency of account.currencies){const block=element('div','cash-flow-account-currency');block.append(element('strong','',currency.code));const totals=element('dl','cash-flow-account-totals');
-                    for(const [key,label] of Object.entries(labels)){if(['transfer_in','transfer_out','opening_changes','cash_received','cash_change','cash_received_reversed','cash_change_recovered'].includes(key)&&(!currency[key]||currency[key]==='0.00'))continue;const row=element('div','cash-flow-'+key);row.append(element('dt','',label),element('dd','',currency[key]));totals.append(row);}block.append(totals);
+                    for(const [key,label] of Object.entries(labels)){if(['transfer_in','transfer_out','opening_changes','cash_received','cash_change','cash_received_reversed','cash_change_recovered'].includes(key)&&(!currency[key]||currency[key]==='0.00'))continue;const row=element('div','cash-flow-'+key);row.append(element('dt','',label),element('dd','',formatMoney(currency[key])));totals.append(row);}block.append(totals);
                     const methods=(currency.methods||[]).filter(method=>Number(method.income)!==0||Number(method.expense)!==0);
                     if(methods.length){
                         const detail=element('div','cash-flow-methods');detail.dataset.cashFlowMethods='';detail.append(element('p','cash-flow-methods-title','Por medio de pago'));
@@ -83,7 +85,7 @@ for (const widget of document.querySelectorAll('[data-cash-flow]')) {
                         for(const label of ['Medio','Ingresos','Egresos']){const cell=element('th','',label);cell.setAttribute('scope','col');heading.append(cell);}head.append(heading);table.append(head);
                         const body=element('tbody','');
                         for(const method of methods){const row=element('tr','');row.dataset.cashFlowMethod=method.method_id||0;const name=element('th','',method.name);name.setAttribute('scope','row');row.append(name);
-                            for(const key of ['income','expense'])row.append(element('td','cash-flow-'+key,Number(method[key])===0?'—':method[key]));body.append(row);}
+                            for(const key of ['income','expense'])row.append(element('td','cash-flow-'+key,Number(method[key])===0?'—':formatMoney(method[key])));body.append(row);}
                         table.append(body);detail.append(table);block.append(detail);
                     }
                     card.append(block);}

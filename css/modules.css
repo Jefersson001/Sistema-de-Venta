@@ -355,6 +355,7 @@
 .payment-proof-field small { display: block; margin-top: 8px; }
 .payment-proof-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-bottom: 1px solid #e1e8ed; }
 .payment-proof-row > span { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.payment-proof-missing { flex: 1 1 260px; padding: 6px 10px; border: 1px solid #f3d08a; border-radius: 8px; background: #fff8e6; color: #8a5a00; font-size: 13px; }
 .payment-proof-saved h3 { font-size: 15px; margin-bottom: 4px; }
 .payment-proof-add { margin-top: 16px; }
 .contact-address-row { padding: 16px; margin: 12px 0; border: 1px solid #dfe7ed; border-radius: 10px; }

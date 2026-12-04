@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/http-session.php';
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
-require_once dirname(__DIR__).'/php/connection.php';
+require_once dirname(__DIR__).'/php/connection.php';require_once dirname(__DIR__).'/php/decimal.php';
 require_once dirname(__DIR__).'/php/cash-flow-repository.php';
 require_once dirname(__DIR__).'/php/payments-repository.php';require_once __DIR__.'/treasury-cleanup.php';
 
@@ -92,7 +92,7 @@ try {
             flowCheck($xpath->query('//select[@name="period"]/option[@selected and @value="'.$range['period'].'"]')->length===1,'La vista perdió el período elegido.');
             foreach (['income','expense','net'] as $key) {
                 $text=$xpath->query('//*[@data-cash-flow-amount="'.$key.'"]')->item(0)?->textContent ?? '';
-                foreach ($actual as $code=>$row) flowCheck(str_contains($text,$row[$key]) && str_contains($text,$code),'La tarjeta mezcla monedas o muestra otro importe.');
+                foreach ($actual as $code=>$row) flowCheck(str_contains($text,moneyDisplay($row[$key])) && str_contains($text,$code),'La tarjeta mezcla monedas o muestra otro importe.');
             }
         }
     }
@@ -148,7 +148,7 @@ try {
     foreach (loadCashFlowSummary($db,$empty)['currencies'] as $row) flowCheck($row['income']==='0.00' && $row['expense']==='0.00','El período vacío no muestra ceros.');
     foreach (['period=custom&date_from=2026-10-14&date_to=2026-10-13','period=custom&date_from=bad&date_to=2026-10-13','period%5B%5D=today'] as $query) {
         [$status,$body]=flowRequest('dashboard/ingresos-egresos.php?'.$query); flowCheck($status===422 && isset(json_decode($body,true)['error']),'El endpoint aceptó fechas inválidas.');
-        [$status,$body]=flowRequest('contabilidad/ingresos-egresos.php?'.$query); flowCheck($status===200 && !str_contains($body,'<strong>0.00</strong>'),'El error muestra ceros engañosos.');
+        [$status,$body]=flowRequest('contabilidad/ingresos-egresos.php?'.$query); flowCheck($status===200 && !str_contains($body,'<strong>0,00</strong>'),'El error muestra ceros engañosos.');
     }
     [$status]=flowRequest('dashboard/ingresos-egresos.php',[]); flowCheck($status===405,'El resumen acepta escrituras.');
     // A newly confirmed payment is reflected on the next live read, including cancellations.

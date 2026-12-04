@@ -24,6 +24,8 @@ Los registros de `payment_proofs` contienen los metadatos; las imágenes y PDF e
 
 Revisa el volumen persistente y sus respaldos en el servidor (ver `actualizaciones-dokploy.md`). También se puede adjuntar nuevamente el mismo original desde el pago: si su archivo falta o está dañado, se recupera conservando el ID y los enlaces del comprobante, sin modificar el importe, estado o conciliación del pago. Un archivo perdido requiere el original o un respaldo; no se reconstruye desde los metadatos SQL.
 
+La lista marca los comprobantes cuyo archivo falta con «Archivo no disponible en el servidor» y no ofrece Abrir/Descargar. Si se adjunta una copia distinta del original (reenviada por WhatsApp, convertida de HEIC a JPEG o una nueva captura), ocupa el lugar del comprobante perdido de ese pago en lugar de crear otro registro; el nombre, tamaño y huella se actualizan.
+
 ## Validación
 
 ```powershell

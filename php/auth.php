@@ -77,13 +77,14 @@ function authSafeNext(mixed $next): string
     return $next;
 }
 
-function authStop(int $status,string $message,bool $json=false,?string $redirect=null): never
+function authStop(int $status,string $message,bool $json=false,?string $redirect=null,?string $title=null,?string $action=null): never
 {
     authPrivacyHeaders();http_response_code($status);
     if($json){header('Content-Type: application/json; charset=utf-8');echo json_encode(['error'=>$message,'redirect'=>$redirect],JSON_UNESCAPED_UNICODE);}
     else {
         header('Content-Type: text/html; charset=utf-8');
-        echo '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Acceso | Vent-As</title><link rel="icon" type="image/png" href="'.authBasePath().'/img/Logo%20moderno%20de%20Vent-As%20con%20crecimiento%20y%20ventas.png"><link rel="stylesheet" href="'.authBasePath().'/css/app.css"><link rel="stylesheet" href="'.authBasePath().'/css/vent-as-theme.css?v='.(string)filemtime(__DIR__.'/../css/vent-as-theme.css').'"><main class="auth-page"><section class="contact-sheet auth-card"><h1>Acceso al sistema</h1><p>'.authEscape($message).'</p><a class="contact-button" href="'.authEscape($redirect??authBasePath().'/index.php').'">Continuar</a></section></main></html>';
+        $title??='Acceso al sistema';$icon=__DIR__.'/../img/konta-mark.svg';
+        echo '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'.authEscape($title).' | Konta</title><link rel="icon" type="image/svg+xml" href="'.authEscape(authBasePath().'/img/konta-mark.svg?v='.(string)@filemtime($icon)).'"><link rel="stylesheet" href="'.authBasePath().'/css/app.css"><link rel="stylesheet" href="'.authBasePath().'/css/vent-as-theme.css?v='.(string)filemtime(__DIR__.'/../css/vent-as-theme.css').'"><main class="auth-page"><section class="contact-sheet auth-card"><h1>'.authEscape($title).'</h1><p>'.authEscape($message).'</p><a class="contact-button" href="'.authEscape($redirect??authBasePath().'/index.php').'">'.authEscape($action??'Continuar').'</a></section></main></html>';
     }
     exit;
 }
