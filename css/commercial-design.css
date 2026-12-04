@@ -780,3 +780,67 @@
 /* Tutoriales sin contenido: mensaje breve, sin titular gigante */
 .commercial-portal.community-portal .tutorial-empty h2{font-size:1.25rem;line-height:1.3;margin-bottom:8px}
 .commercial-portal.community-portal .tutorial-empty p{margin:0;color:#526580}
+
+/* ==========================================================================
+   Panel administrativo del portal · capa mobile-first (diciembre 2026)
+   Solo afecta a .commercial-admin; el portal del cliente no cambia.
+   ========================================================================== */
+.commercial-admin .site-brand{min-height:44px;display:inline-flex;align-items:center}
+.commercial-admin.community-portal :is(a,button,select,input,textarea,summary):focus-visible{outline:3px solid #00a36c66;outline-offset:2px}
+.commercial-admin.community-portal :is(.site-button,.request-tree-open){transition:background-color .15s ease,transform .1s ease}
+.commercial-admin.community-portal :is(.site-button,.request-tree-open):active{transform:translateY(1px)}
+
+@media(max-width:600px){
+ /* Pestañas de la ficha: las cinco visibles, sin desplazamiento lateral */
+ .commercial-admin.community-portal .request-detail-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px 8px;overflow:visible}
+ .commercial-admin.community-portal .request-detail-tabs a{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 6px;min-height:44px;padding:8px 4px;margin:0;border-bottom:0;border-radius:8px;white-space:normal;text-align:center;line-height:1.25;font-size:.8125rem}
+ .commercial-admin.community-portal .request-detail-tabs a[aria-current=page]{background:#e9f7f0}
+ .commercial-admin.community-portal .request-detail-tabs .chat-unread{white-space:nowrap}
+
+ /* Datos de la solicitud: etiqueta sobre el valor */
+ .commercial-admin.community-portal .request-detail-fields>div{grid-template-columns:minmax(0,1fr);gap:2px}
+ .commercial-admin.community-portal .request-detail-fields dt{font-size:.75rem}
+ .commercial-admin.community-portal .request-detail-fields dd a{display:inline-flex;align-items:center;min-height:44px}
+
+ /* Acciones de la ficha apiladas: la principal primero, «Rechazar» al final */
+ .commercial-admin.community-portal .admin-request-actions{display:flex;flex-direction:column-reverse;gap:10px}
+ .commercial-admin.community-portal .admin-request-actions .site-button{width:100%;min-height:48px;justify-content:center}
+ .commercial-admin.community-portal .preparation-focused .admin-request-form>.admin-request-actions{display:none}
+
+ /* Preparación y Configuración sin tarjetas anidadas */
+ .commercial-admin.community-portal .preparation-request-panel>.workspace-section,
+ .commercial-admin.community-portal .preparation-request-panel .request-environment-content>.workspace-section,
+ .commercial-admin.community-portal .preparation-request-panel .setup-layout>.workspace-section{border:0;border-radius:0;box-shadow:none;background:none;padding:0}
+ .commercial-admin.community-portal .preparation-request-panel .setup-layout>.setup-navigation{padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid #e8eef5}
+ .commercial-admin.community-portal .preparation-request-panel .site-button{width:100%;min-height:48px;justify-content:center}
+ .commercial-admin.community-portal .community-content:has([data-request-panel=configuracion]:not([hidden])) .demo-next-step{display:none}
+
+ /* Chat a todo el ancho, encabezado compacto */
+ .commercial-admin.community-portal .request-detail-panel.chat-panel{padding:0}
+ .commercial-admin.community-portal .demo-chat-heading{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:10px;row-gap:2px;padding:12px 16px}
+ .commercial-admin.community-portal .demo-chat .chat-peer-avatar{grid-row:1/span 2;width:34px;height:34px;border-radius:10px}
+ .commercial-admin.community-portal .demo-chat-heading h2{font-size:.9375rem;line-height:1.3}
+ .commercial-admin.community-portal .demo-chat-heading p{margin-top:2px;font-size:.6875rem}
+ .commercial-admin.community-portal .demo-chat .chat-connection{grid-column:2;margin:0;padding:0;font-size:.625rem;justify-self:start}
+
+ /* Campos sin zoom automático en iPhone */
+ .commercial-admin.community-portal :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px}
+}
+/* Entrada del panel administrativo: enlaces cómodos al tacto */
+.commercial-admin-access :is(.site-header .site-text-link,.demo-form .site-text-link){display:inline-flex;align-items:center;min-height:44px}
+/* Panel administrativo: estados y acciones con el color que corresponde */
+.commercial-admin .lead-status.status-closed{background:#edf0f3;color:#586471}
+.commercial-admin button.site-button[name=action][value=reject]{background:#b42318;border-color:#b42318;color:#fff}
+.commercial-admin button.site-button[name=action][value=reject]:hover{background:#912018;border-color:#912018}
+@media(max-width:600px){
+ /* Preparar ambiente: módulos en dos columnas */
+ .commercial-admin.community-portal .request-environment-content .preparation-modules{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .commercial-admin.community-portal .preparation-modules label{padding:10px;gap:8px;font-size:.8125rem;line-height:1.3}
+ /* Asistente: selector de paso primero, «Cambiar modalidad» debajo */
+ .commercial-admin.community-portal .setup-navigation{display:flex;flex-direction:column;align-items:stretch;gap:4px}
+ .commercial-admin.community-portal .setup-navigation .setup-step-picker{order:-1}
+ .commercial-admin.community-portal .setup-navigation .setup-mode-link{display:inline-flex;align-items:center;align-self:flex-start;min-height:44px}
+ /* Formularios de Usuarios y Correo: acción principal primero y a todo el ancho */
+ .commercial-admin.community-portal .request-create-actions{display:flex;flex-direction:column-reverse;gap:10px}
+ .commercial-admin.community-portal .request-create-actions .site-button{width:100%;min-height:48px;justify-content:center}
+}
