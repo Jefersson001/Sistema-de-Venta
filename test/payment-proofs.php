@@ -58,6 +58,13 @@ try{
     [$code]=proofPost($s,$url,$cookie,$common+['action'=>'add_payment_proof']+$upload);proofExpect($code===303,'Could not repair damaged proof.');
     [$code,$bytes]=authTestRequest($s,$url.'&proof='.$proof.'&download=1',$cookie);proofExpect($code===200&&$bytes===$png,'Repaired proof download failed.');
     $afterRepair=loadAccountingPayment($db,$payment);proofExpect($afterRepair['status']===$pendingPayment['status']&&$afterRepair['amount']===$pendingPayment['amount']&&$afterRepair['version']===$pendingPayment['version'],'Repair altered payment status, amount or version.');
+    // A lost file replaced by a different copy (re-saved by WhatsApp, HEIC→JPEG…) reuses the broken record.
+    $lose=static function()use($db,$s,$proof){$key=$db->query('SELECT storage_key FROM payment_proofs WHERE id='.$proof)->fetchColumn();unlink($s['sessions'].'/payment-proofs/'.$key.'.bin');};
+    $lose();[$code]=proofPost($s,$url,$cookie,$common+['action'=>'add_payment_proof','proof_files[0]'=>new CURLFile($files['pdf'],'application/pdf','recibo.pdf')]);
+    $replaced=loadPaymentProofs($db,'payment',$payment);[,$bytes]=authTestRequest($s,$url.'&proof='.$proof,$cookie);
+    proofExpect($code===303&&count($replaced)===1&&(int)$replaced[0]['id']===$proof&&$replaced[0]['filename']==='recibo.pdf'&&str_starts_with($bytes,'%PDF'),'A different copy did not replace the lost proof.');
+    $lose();[$code]=proofPost($s,$url,$cookie,$common+['action'=>'add_payment_proof']+$upload);[,$bytes]=authTestRequest($s,$url.'&proof='.$proof,$cookie);
+    proofExpect($code===303&&count(loadPaymentProofs($db,'payment',$payment))===1&&$bytes===$png,'Could not restore the original after a replacement.');
     transitionAccountingPayment($db,$payment,2,'settle_payment');$before=loadAccountingPayment($db,$payment);
     [$code,$bytes]=authTestRequest($s,$url.'&proof='.$proof,$cookie);proofExpect($code===200&&$bytes===$png,'Settled payment blocks opening a proof.');
     [$code]=proofPost($s,$url,$cookie,$common+['action'=>'add_payment_proof','proof_files[0]'=>new CURLFile($files['pdf'],'application/pdf','recibo.pdf')]);

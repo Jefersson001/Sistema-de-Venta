@@ -16,7 +16,7 @@ function paymentProofTarget(string $kind): array
 /** Files are moved only inside the money transaction; rollback removes new files. */
 final class PaymentProofUpload
 {
-    private array $groups=[], $paths=[];
+    private array $groups=[], $paths=[], $replaced=[];
     private bool $committed=false;
     public function __construct(array $files,bool $grouped=false)
     {
@@ -54,12 +54,17 @@ final class PaymentProofUpload
             if($existing){
                 $oldPath=paymentProofPath($existing['storage_key']);clearstatcache(true,$oldPath);
                 if(is_file($oldPath)&&is_readable($oldPath)&&filesize($oldPath)===(int)$existing['byte_size']&&hash_equals($hash,(string)@hash_file('sha256',$oldPath)))continue;
+            }else{
+                // A re-saved copy (WhatsApp, HEIC→JPEG, new screenshot) has another hash: let it take the
+                // place of a proof whose file was lost instead of leaving that record broken forever.
+                $q=$db->prepare('SELECT id,storage_key,byte_size FROM payment_proofs WHERE '.$field.'=? ORDER BY id FOR UPDATE');$q->execute([$id]);
+                foreach($q->fetchAll() as $candidate)if(!in_array((int)$candidate['id'],$this->replaced,true)&&!paymentProofFileAvailable($candidate['storage_key'],(int)$candidate['byte_size'])){$existing=$candidate;$this->replaced[]=(int)$candidate['id'];break;}
             }
             $key=bin2hex(random_bytes(32));$path=paymentProofPath($key);
             if(!move_uploaded_file($upload['tmp'],$path))throw new InvalidArgumentException('No se pudo guardar el comprobante. Vuelve a seleccionarlo.');
             $this->paths[]=$path;
             // Recover a missing file without duplicating the proof or breaking its existing links.
-            if($existing)$db->prepare('UPDATE payment_proofs SET storage_key=?,filename=?,mime_type=?,byte_size=? WHERE id=? AND '.$field.'=?')->execute([$key,$upload['filename'],$upload['mime_type'],$upload['byte_size'],$existing['id'],$id]);
+            if($existing)$db->prepare('UPDATE payment_proofs SET storage_key=?,filename=?,mime_type=?,byte_size=?,content_hash=? WHERE id=? AND '.$field.'=?')->execute([$key,$upload['filename'],$upload['mime_type'],$upload['byte_size'],$hash,$existing['id'],$id]);
             else $db->prepare('INSERT INTO payment_proofs('.$field.',storage_key,filename,mime_type,byte_size,content_hash) VALUES(?,?,?,?,?,?)')->execute([$id,$key,$upload['filename'],$upload['mime_type'],$upload['byte_size'],$hash]);
         }
     }
