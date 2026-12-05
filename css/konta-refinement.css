@@ -127,3 +127,32 @@ html[data-konta-theme=dark] .konta-module-card:hover{border-color:#3a4a63;}
     .konta-module-grid{gap:8px;}
     .konta-module-card{padding:12px;}
 }
+
+/* ERP: ajustes visuales móviles (cabecera de módulo, listas, dashboard, Ventas Directas) */
+.module-workspace .overview-card .overview-link+.overview-link{margin-top:0;}
+@media(max-width:600px){
+    /* «Opciones» como botón de ícono junto al título cuando no hay navegación de registro */
+    .module-workspace .module-context:has(>.record-toolbar-controls>.transfer-menu:only-child){grid-template-columns:34px minmax(0,1fr) auto;align-items:center;}
+    .module-workspace .module-context>.record-toolbar-controls:has(>.transfer-menu:only-child){grid-column:3;grid-row:1;width:auto;margin:0;}
+    .module-workspace .record-toolbar-controls>.transfer-menu:only-child>summary{width:44px;min-width:44px;height:44px;min-height:44px;padding:0;gap:0;justify-content:center;font-size:0;}
+    .module-workspace .record-toolbar-controls>.transfer-menu:only-child>summary svg{width:20px;height:20px;}
+    /* Listas: filtros y selección a todo el ancho */
+    .module-workspace .contact-filters>a.contact-button{grid-column:1/-1;justify-content:center;}
+    .module-workspace .workspace-record-list thead:has([data-record-select-all]){display:block;width:100%;}
+    .module-workspace .workspace-record-list thead:has([data-record-select-all]) tr{width:100%;}
+    .module-workspace .workspace-record-list thead .record-selection{width:100%!important;box-sizing:border-box;background:var(--k-surface);}
+    /* Estados del documento en una sola fila deslizable */
+    .module-workspace :is(.quotation-status,ol[aria-label^="Estado"]){flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent);padding-right:24px;}
+    .module-workspace :is(.quotation-status,ol[aria-label^="Estado"])::-webkit-scrollbar{display:none;}
+    .module-workspace :is(.quotation-status,ol[aria-label^="Estado"])>li{flex-shrink:0;white-space:nowrap;}
+    /* Dashboard: acciones rápidas en cuadrícula pareja */
+    .module-workspace .quick-actions .action-buttons{width:100%;}
+    .module-workspace .quick-actions .action-button{width:100%;justify-content:space-between;box-sizing:border-box;}
+    .module-workspace .quick-actions .action-button:last-child:nth-child(odd){grid-column:1/-1;}
+    .navigation-search .module-search>kbd{display:none;}
+    /* Ventas Directas: barra inferior sin saltos de línea */
+    .module-workspace .direct-bottom-nav a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;font-size:11.5px;}
+    /* Selector de empresa: nombre en hasta dos líneas */
+    :is(.konta-home,.module-workspace) .company-selector-copy strong{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2;}
+}
+:is(.konta-home,.module-workspace) .company-selector:not([open])>form{display:none;}
