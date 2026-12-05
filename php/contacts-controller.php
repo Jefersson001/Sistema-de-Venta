@@ -20,9 +20,10 @@ function contactRedirect(string $location): never
 
 function renderContactsPage(bool $isConfiguration = false): void
 {
+    $wizardRole=($_GET['wizard_role']??'')==='supplier'?'supplier':'client';
     $salesWizard = !$isConfiguration && ($_GET['sales_wizard'] ?? '') === '1';
     if ($salesWizard && (!is_string($_GET['wizard_scope'] ?? null) || !hash_equals(companyScopeToken(), $_GET['wizard_scope']))) {
-        authStop(409, 'La selección de empresas cambió. Cierra esta ventana y vuelve a abrir Crear cliente.');
+        authStop(409, 'La selección de empresas cambió. Cierra esta ventana y vuelve a abrir la creación del contacto.');
     }
     $directSellerId=$salesWizard?contactId($_GET['direct_seller_id']??null):null;
     if($salesWizard&&isset($_GET['direct_seller_id'])&&(!$directSellerId||!permissionHas('venta_directa.sales','create')||!in_array($directSellerId,permissionContacts(),true))){
@@ -78,7 +79,7 @@ function renderContactsPage(bool $isConfiguration = false): void
             }
         }
         if (! $id && ! $isConfiguration) {
-            $clientType = array_values(array_filter($page['catalogs']['types'], static fn ($type) => ($type['system_key'] ?? null) === 'client'));
+            $clientType = array_values(array_filter($page['catalogs']['types'], fn ($type) => ($type['system_key'] ?? null) === $wizardRole));
             $page['record'] = ['entity_kind' => 'person', 'type_id' => $clientType[0]['id'] ?? '', 'active' => 1];
         }
         if (! $isConfiguration && $page['view'] === 'form' && $page['available']) {
@@ -131,10 +132,10 @@ function renderContactsPage(bool $isConfiguration = false): void
                     try {
                         if ($salesWizard) {
                             $type = contactCatalogRecord($page['catalogs']['types'], (int)$data['type_id']);
-                            if (($type['system_key'] ?? '') !== 'client' || $id) throw new InvalidArgumentException('Esta ventana permite crear un cliente nuevo.');
+                            if (($type['system_key'] ?? '') !== $wizardRole || $id) throw new InvalidArgumentException($wizardRole==='supplier'?'Esta ventana permite crear un proveedor nuevo.':'Esta ventana permite crear un cliente nuevo.');
                         }
                         $savedId = saveContactWithAttachments($db, $data, $id, $uploads, $removeFiles, $addressChanges, $addressChanges!==null?($_POST['addresses_revision']??''):null);
-                        if ($salesWizard) contactRedirect('index.php?' . http_build_query(['id' => $savedId, 'sales_wizard' => '1', 'created' => '1', 'wizard_scope' => companyScopeToken()]));
+                        if ($salesWizard) contactRedirect('index.php?' . http_build_query(['id' => $savedId, 'sales_wizard' => '1', 'wizard_role'=>$wizardRole, 'created' => '1', 'wizard_scope' => companyScopeToken()]));
                         $_SESSION['contacts_flash'] = 'Contacto guardado correctamente.';
                         contactRedirect('index.php?id=' . $savedId);
                     } catch (InvalidArgumentException $exception) {
@@ -195,9 +196,10 @@ function renderContactsPage(bool $isConfiguration = false): void
     if ($salesWizard && $page['available'] && isset($page['record']['id']) && ($_GET['created'] ?? '') === '1') {
         $record = $page['record'];
         $type = contactCatalogRecord($page['catalogs']['types'], (int)$record['type_id']);
-        if (($type['system_key'] ?? '') === 'client' && $record['active'] && permissionFilterContacts([$record])) {
+        if (($type['system_key'] ?? '') === $wizardRole && $record['active'] && permissionFilterContacts([$record])) {
             $page['wizardCustomer'] = ['phone' => $record['phone'] ?? '', 'id' => (int)$record['id'], 'name' => $record['name'], 'address' => contactAddressText($record,$page['catalogs']), 'addresses'=>loadContactAddresses($db,(int)$record['id']), 'salesperson_id' => (int)($record['salesperson_id'] ?? 0), 'scope' => companyScopeToken()];
         }
     }
+    $page['wizardRole']=$wizardRole;
     renderModulePage('contactos', $isConfiguration, $page);
 }

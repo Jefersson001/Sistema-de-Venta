@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/sales-repository.php';
 require_once __DIR__ . '/sales-delivery-repository.php';
 require_once __DIR__ . '/workflow-invoices.php';
+require_once __DIR__ . '/company.php';
 
 function purchaseStatuses(): array { return ['draft' => 'Solicitud de cotización', 'sent' => 'Solicitud enviada', 'purchase' => 'Orden de compra', 'cancel' => 'Cancelado']; }
 
@@ -37,9 +38,27 @@ function loadPurchaseCatalogs(PDO $db, ?array $existing): array
     if(!permissionHas('inventario.products','view_cost'))foreach($products as &$product){$product['price']='0.00';$product['cost_price']='0.00';}unset($product);
     foreach($products as &$product)$product['sale_price']=$product['price'];unset($product);
     $partnerRecords=permissionFilterContacts($contacts->fetchAll());
-    return ['settings'=>$existing?['primary_code'=>$existing['currency_primary_code'],'alternate_code'=>$existing['currency_alternate_code'],'exchange_rate'=>$existing['exchange_rate']]:accountingCurrencies($db),'customers' => $partnerRecords, 'addresses'=>orderAddressCatalog($db,$partnerRecords), 'products' => $products, 'supplierPrices' => permissionHas('inventario.products','view_cost')?$db->query('SELECT product_id,supplier_id,price FROM product_supplier_prices')->fetchAll():[],
+    return ['settings'=>$existing?['primary_code'=>$existing['currency_primary_code'],'alternate_code'=>$existing['currency_alternate_code'],'exchange_rate'=>$existing['exchange_rate']]:accountingCurrencies($db),'customers' => $partnerRecords, 'addresses'=>orderAddressCatalog($db,$partnerRecords), 'products' => $products, 'lastPrices'=>purchasePriceHistory($db,$partnerRecords), 'supplierPrices' => permissionHas('inventario.products','view_cost')?$db->query('SELECT product_id,supplier_id,price FROM product_supplier_prices')->fetchAll():[],
         'taxes' => $db->query("SELECT id, name, rate FROM business_taxes WHERE module_key = 'compras' ORDER BY name, id")->fetchAll(),
-        'terms' => $db->query('SELECT id, name FROM accounting_payment_terms ORDER BY name, id')->fetchAll(), 'salespeople' => [], 'storage' => loadStorageRelations($db)];
+        'terms' => $db->query('SELECT id, name FROM accounting_payment_terms ORDER BY name, id')->fetchAll(), 'salespeople' => [], 'buyers'=>purchaseBuyers($db), 'storage' => loadStorageRelations($db)];
+}
+
+function purchasePriceHistory(PDO $db,array $suppliers): array
+{
+    if(!permissionHas('inventario.products','view_cost')||!$suppliers)return [];
+    $allowed=array_fill_keys(array_column($suppliers,'id'),true);$result=[];
+    $query=$db->query("SELECT l.product_id,o.supplier_id,l.unit_price,o.currency_code,o.order_date FROM purchase_order_lines l JOIN purchase_orders o ON o.id=l.order_id WHERE o.status='purchase' AND ".permissionWhere('compras.orders','o')." ORDER BY o.order_date DESC,o.id DESC,l.id DESC");
+    while($row=$query->fetch()){
+        if(!isset($allowed[$row['supplier_id']]))continue;
+        $key=$row['supplier_id'].':'.$row['product_id'];$result[$key]??=$row;
+    }
+    return array_values($result);
+}
+
+function purchaseBuyers(PDO $db): array
+{
+    $query=$db->prepare("SELECT u.id,u.name FROM auth_users u WHERE u.active=1 AND (EXISTS(SELECT 1 FROM auth_user_groups ug JOIN access_groups g ON g.id=ug.group_id WHERE ug.user_id=u.id AND g.active=1 AND g.system_key='administrator') OR EXISTS(SELECT 1 FROM company_user_access a WHERE a.user_id=u.id AND a.company_id=?)) ORDER BY u.name,u.id");
+    $query->execute([companyActiveId()]);return $query->fetchAll();
 }
 
 function validatePurchaseOrder(array $input, array $catalogs, ?array $existing): array
@@ -62,6 +81,18 @@ function validatePurchaseOrder(array $input, array $catalogs, ?array $existing):
     if (array_filter($lines, static fn($l)=>$l['product_type']==='goods') && (! $destination || $destination['location_type'] !== 'internal')) { $errors[] = 'Selecciona una ubicación interna de destino para la recepción.'; }
     // Invoicing first never removes the physical destination of goods.
     $data['destination_location_id'] = $location;
+    foreach(['supplier_reference','notes'] as $field){
+        $value=$input[$field]??$existing[$field]??'';
+        if(!is_string($value)){$errors[]='La referencia y las observaciones deben ser texto.';$value='';}
+        $data[$field]=trim($value);
+    }
+    if(mb_strlen($data['supplier_reference'])>160||mb_strlen($data['notes'])>4000)$errors[]='La referencia o las observaciones son demasiado extensas.';
+    $expected=$input['expected_date']??$existing['expected_date']??'';
+    $parsed=is_string($expected)&&$expected!==''?DateTimeImmutable::createFromFormat('!Y-m-d',$expected):false;
+    if($expected!==''&&$expected!==null&&(!$parsed||$parsed->format('Y-m-d')!==$expected))$errors[]='Fecha prevista no válida.';
+    $data['expected_date']=$parsed?$expected:null;
+    $buyer=$input['buyer_id']??$existing['buyer_id']??'';$data['buyer_id']=salesId($buyer);
+    if($buyer!==''&&$buyer!==null&&!in_array($data['buyer_id'],array_map('intval',array_column($catalogs['buyers']??[],'id')),true))$errors[]='Selecciona un responsable autorizado de esta empresa.';
     $errors = array_map(static fn ($error) => str_replace(['cliente', 'Venta', 'Ventas', 'orden de venta'], ['proveedor', 'Compra', 'Compras', 'solicitud'], $error), $errors);
     return [$data, $lines, $errors];
 }

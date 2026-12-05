@@ -4,6 +4,7 @@ require_once __DIR__.'/company-mail.php';
 require_once __DIR__.'/document-print.php';
 require_once __DIR__.'/currency-repository.php';
 require_once __DIR__.'/document-messages.php';
+require_once __DIR__.'/purchase-document-messages.php';
 require_once __DIR__.'/payments-repository.php';
 
 function emailInvoice(PDO $db,int $id,string $type): array {
@@ -20,10 +21,10 @@ function emailDocumentChoices(PDO $db,array $invoice): array {
     $table=$sale?'sales_quotations':'purchase_orders';$resource=$sale?'ventas.orders':'compras.orders';
     $q=$db->prepare('SELECT id,name FROM '.$table.' WHERE id=? AND company_id=? AND '.($sale?'customer_id':'supplier_id').'=?');$q->execute([$orderId,$invoice['company_id'],$invoice['contact_id']]);$order=$q->fetch();
     if(!$order)return documentChoicesWithTickets($choices);
-    if(permissionHas($resource)&&permissionRecord($resource,$orderId))$choices['order:'.$orderId]=['label'=>($sale?'Orden de venta':'Orden de compra').' · '.$order['name'],'source'=>$base.($sale?'ventas':'compras').'/index.php?id='.$orderId,'id'=>$orderId];
+    if(permissionHas($resource)&&permissionRecord($resource,$orderId))$choices['order:'.$orderId]=['message_kind'=>$sale?'order':'purchase','label'=>($sale?'Orden de venta':'Orden de compra').' · '.$order['name'],'source'=>$base.($sale?'ventas':'compras').'/index.php?id='.$orderId,'id'=>$orderId];
     $resource=$sale?'inventario.deliveries':'inventario.receipts';if(!permissionHas($resource))return documentChoicesWithTickets($choices);
     $q=$db->prepare("SELECT id,name FROM inventory_operations WHERE ".($sale?'quotation_id':'purchase_order_id')."=? AND company_id=? AND contact_id=? AND return_of_id IS NULL AND status='done' ORDER BY id");$q->execute([$orderId,$invoice['company_id'],$invoice['contact_id']]);
-    foreach($q->fetchAll() as $operation)if(permissionRecord($resource,(int)$operation['id']))$choices['operation:'.$operation['id']]=['label'=>($sale?'Entrega':'Recepción').' · '.$operation['name'],'source'=>$base.'inventario/operaciones.php?type='.($sale?'delivery':'receipt').'&id='.$operation['id'],'id'=>(int)$operation['id']];
+    foreach($q->fetchAll() as $operation)if(permissionRecord($resource,(int)$operation['id']))$choices['operation:'.$operation['id']]=['message_kind'=>$sale?'delivery':'receipt','label'=>($sale?'Entrega':'Recepción').' · '.$operation['name'],'source'=>$base.'inventario/operaciones.php?type='.($sale?'delivery':'receipt').'&id='.$operation['id'],'id'=>(int)$operation['id']];
     return documentChoicesWithTickets($choices);
 }
 function emailDocumentPdf(PDO $db,array $choice): string {
@@ -52,6 +53,7 @@ function emailInvoiceTicketPdf(PDO $db,array $document): string {
     return $pdf->output();
 }
 function emailSource(PDO $db,string $kind,int $id,string $type='customer'): array {
+    if(in_array($kind,['purchase','receipt'],true))return purchaseEmailSource($db,$kind,$id);
     if($kind==='invoice'){$row=emailInvoice($db,$id,$type);$row['email_default']='invoice:'.$id;return $row;}
     if(!in_array($kind,['order','delivery'],true))throw new InvalidArgumentException('Documento no disponible.',404);
     $resource=$kind==='order'?'ventas.orders':'inventario.deliveries';permissionRequire($resource,'send',$id);permissionRequire($resource,'read',$id);
@@ -62,6 +64,7 @@ function emailSource(PDO $db,string $kind,int $id,string $type='customer'): arra
     $row['sale_id']=$kind==='order'?$id:($row['quotation_id']??null);return $row;
 }
 function emailSourceChoices(PDO $db,array $record,string $kind): array {
+    if(in_array($kind,['purchase','receipt'],true))return purchaseEmailChoices($db,$record,$kind);
     if($kind==='invoice')return emailDocumentChoices($db,$record);
     $base=authBasePath().'/modules/';$id=(int)$record['id'];$order=(int)($record['sale_id']??0);
     $choices=[$record['email_default']=>['label'=>($kind==='order'?'Orden de venta':'Entrega').' · '.$record['name'],'source'=>$base.($kind==='order'?'ventas/index.php?id=':'inventario/operaciones.php?type=delivery&id=').$id,'id'=>$id]];
@@ -160,7 +163,7 @@ function sendEmailDocuments(CompanyConnection $db,string $kind,int $id,string $t
         $db->beginTransaction();$q=$db->prepare('SELECT id FROM business_company WHERE id=? FOR UPDATE');$q->execute([$company]);
         $q=$db->prepare('SELECT id,payload_hash FROM document_email_log WHERE request_key=? AND company_id=?');$q->execute([$key,$company]);if($existing=$q->fetch()){if(!hash_equals($existing['payload_hash'],$hash))throw new InvalidArgumentException('La solicitud ya se utilizó.',409);$db->commit();return (int)$existing['id'];}
         emailRequireResendConfirmation($db,$kind,$id,$company,$input);
-        $db->prepare("INSERT INTO document_email_log(invoice_id,origin_kind,origin_id,sale_id,operation_id,request_key,payload_hash,recipient,subject,body,documents_json,from_email,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'sending')")->execute([$kind==='invoice'?$id:null,$kind,$id,$kind==='order'?$id:($invoice['sale_id']??null),$kind==='delivery'?$id:null,$key,$hash,$recipient,$subject,$body,json_encode(array_map(static fn($value)=>['key'=>$value,'label'=>$choices[$value]['label']],$selected),JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$settings['from_email']]);$log=(int)$db->lastInsertId();
+        $db->prepare("INSERT INTO document_email_log(invoice_id,origin_kind,origin_id,sale_id,operation_id,request_key,payload_hash,recipient,subject,body,documents_json,from_email,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'sending')")->execute([$kind==='invoice'?$id:null,$kind,$id,$kind==='order'?$id:($invoice['sale_id']??null),in_array($kind,['delivery','receipt'],true)?$id:null,$key,$hash,$recipient,$subject,$body,json_encode(array_map(static fn($value)=>['key'=>$value,'label'=>$choices[$value]['label']],$selected),JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$settings['from_email']]);$log=(int)$db->lastInsertId();
         $db->commit();
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();if(!$e instanceof PDOException||($e->errorInfo[1]??null)!==1062)throw $e;$q=$db->prepare('SELECT id,payload_hash FROM document_email_log WHERE request_key=? AND company_id=?');$q->execute([$key,$company]);$old=$q->fetch();if(!$old||!hash_equals($old['payload_hash'],$hash))throw new InvalidArgumentException('La solicitud ya se utilizó.',409);return (int)$old['id'];}
     try{

@@ -108,9 +108,9 @@ try {
         $blocked = commerceRequest($invoicePath, $cookie, $invoicePost); expectCommerce($blocked[0] === 200 && str_contains($blocked[1], 'no admite cambios'), 'Se editó una factura confirmada.');
         [$status, $operationForm] = commerceRequest($operationPath, $cookie);
         $operationDom = new DOMDocument(); $operationDom->loadHTML('<?xml encoding="UTF-8">' . $operationForm); $operationXpath = new DOMXPath($operationDom);
-        expectCommerce($operationXpath->query('//*[@aria-label="Documentos relacionados"]//a')->length === ($kind==='sale'?2:1)
+        expectCommerce($operationXpath->query('//*[@aria-label="Documentos relacionados"]//a')->length === 2
             && $operationXpath->query('//*[@aria-label="Documentos relacionados"]//*[@data-related-source]')->length === 1
-            && $operationXpath->query('//*[@aria-label="Documentos relacionados"]//*[@data-related-invoice]')->length === ($kind==='sale'?1:0)
+            && $operationXpath->query('//*[@aria-label="Documentos relacionados"]//*[@data-related-invoice]')->length === 1
             && $operationXpath->query('//*[@aria-label="Documentos relacionados"]//*[@data-related-operation or @data-quotation-invoice]')->length === 0,
             'La entrega debe enlazar a su venta y factura; la recepción debe conservar su compra de origen.');
         expectCommerce(str_starts_with(trim($operationXpath->query('//*[@data-related-source]')->item(0)->textContent),$kind==='sale'?'Venta':'Compra'), 'La recepción debe mostrar Compra y la entrega Venta.');

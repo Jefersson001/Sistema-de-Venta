@@ -49,7 +49,7 @@ function accessResources(): array
         ['inventario','products','Productos y variantes','read,create,edit,view_cost,set_commission',false],
         ['inventario','lots','Lotes y números de serie','read,create,edit',false],
         ['inventario','deliveries','Entregas','read,create,edit,confirm,reserve,validate,cancel,return,create_invoice,send',true],
-        ['inventario','receipts','Recepciones','read,create,edit,confirm,reserve,validate,cancel,return,create_invoice',false],
+        ['inventario','receipts','Recepciones','read,create,edit,confirm,reserve,validate,cancel,return,create_invoice,send',false],
         ['inventario','internal','Movimientos internos','read,create,edit,confirm,reserve,validate,cancel',false],
         ['inventario','stock','Existencias por ubicación','read',false],
         ['inventario','movements','Historial de movimientos','read',false],

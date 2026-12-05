@@ -8,7 +8,7 @@ function whatsappWizardResult(PDO $db,string $kind,int $id,string $type,int $sha
     $urls=whatsappShareUrls($row);$q=$db->prepare('SELECT COUNT(*) FROM document_share_links WHERE company_id=? AND origin_kind=? AND origin_id=?');$q->execute([companyActiveId(),$kind,$id]);
     return ['ok'=>true,'share_id'=>(int)$row['id'],'phone'=>$row['recipient_phone'],'message_only'=>(bool)$row['message_only'],'expires_at'=>$row['expires_at'],'urls'=>$urls,'history_count'=>(int)$q->fetchColumn(),'marked_sent_at'=>$row['marked_sent_at'],'marked_sent_action'=>$row['marked_sent_action'],
         'previous_share_id'=>(string)whatsappPreviousPreparation($db,$kind,$id,companyActiveId())['id'],'next_request_key'=>bin2hex(random_bytes(32)),
-        'view_url'=>'compartir.php?'.http_build_query(['type'=>$type,'id'=>$id,'share'=>$share]+($embedded?['embedded'=>'1']:[]))];
+        'view_url'=>'compartir.php?'.http_build_query(['type'=>$kind==='receipt'?'receipt':$type,'id'=>$id,'share'=>$share]+($embedded?['embedded'=>'1']:[]))];
 }
 
 function renderWhatsappSettings(): void {
@@ -27,7 +27,7 @@ function renderWhatsappSettings(): void {
 }
 
 function renderDocumentShare(string $kind='invoice'): void {
-    authPrivacyHeaders();$id=accessId($_GET['id']??null);$type=$kind==='invoice'?($_GET['type']??'customer'):'customer';
+    authPrivacyHeaders();$id=accessId($_GET['id']??null);$type=$kind==='invoice'?($_GET['type']??'customer'):(in_array($kind,['purchase','receipt'],true)?'supplier':'customer');
     if(!$id||!is_string($type)||!in_array($type,['customer','supplier'],true))authStop(404,'Documento no disponible.');
     if(!in_array($_SERVER['REQUEST_METHOD'],['GET','POST'],true))authStop(405,'Método no admitido.');
     $db=createDatabaseConnection();$company=companyActiveId();$errors=[];$input=[];$repeatConfirmation=false;$embedded=($_GET['embedded']??'')==='1';
@@ -45,7 +45,7 @@ function renderDocumentShare(string $kind='invoice'): void {
         elseif($action==='revoke_whatsapp'){$revokeId=accessId($_POST['share_id']??null);if(!$revokeId)throw new InvalidArgumentException('Enlace no válido.');revokeWhatsappShare($db,$kind,$id,$type,$revokeId);}
         else throw new InvalidArgumentException('Acción no válida.');
         if($json){header('Content-Type: application/json; charset=UTF-8');echo json_encode(whatsappWizardResult($db,$kind,$id,$type,$shareId,$embedded),JSON_THROW_ON_ERROR);return;}
-        header('Location: compartir.php?'.http_build_query(['type'=>$type,'id'=>$id]+($shareId?['share'=>$shareId]:[])+($embedded?['embedded'=>'1']:[])),true,303);return;
+        header('Location: compartir.php?'.http_build_query(['type'=>$kind==='receipt'?'receipt':$type,'id'=>$id]+($shareId?['share'=>$shareId]:[])+($embedded?['embedded'=>'1']:[])),true,303);return;
     }catch(WhatsappReprepareConfirmationRequired){http_response_code(409);$repeatConfirmation=true;$input=$_POST;}
     catch(InvalidArgumentException $e){http_response_code($e->getCode()===409?409:422);$errors[]=$e->getMessage();$input=$_POST;}
     catch(Throwable $e){http_response_code(503);$errors[]=documentShareFailure($e instanceof PDOException?new DocumentSharePreparationException('storage',$e):$e);$input=$_POST;}
@@ -56,7 +56,7 @@ function renderDocumentShare(string $kind='invoice'): void {
     if($prepared)try{$urls=whatsappShareUrls($prepared);}catch(Throwable $e){$errors[]=documentShareFailure(new DocumentSharePreparationException('recovery',$e));}
     if($prepared&&!$input){$input=['phone'=>$prepared['recipient_phone'],'documents'=>[]];if($prepared['content_json']!==null)$input['documents']=json_decode($prepared['content_json'],true,16,JSON_THROW_ON_ERROR);else{$q=$db->prepare('SELECT document_key FROM document_share_files WHERE share_id=? AND company_id=?');$q->execute([$prepared['id'],$company]);$input['documents']=$q->fetchAll(PDO::FETCH_COLUMN);}}
     $previousPreparation=whatsappPreviousPreparation($db,$kind,$id,$company);$messagePreview='';try{$previewSelected=validateDocumentContentSelection($input['documents']??['message:'.$kind],$choices);$messagePreview=whatsappRenderedMessage($db,$record,$kind,$settings,$choices,(bool)array_filter($previewSelected,'isDocumentMessageSelection'),(bool)array_filter($previewSelected,static fn($key)=>!isDocumentMessageSelection($key)),$previewSelected);}catch(Throwable){$messagePreview='No se pudo generar la vista previa. Revisa la selección y la plantilla de WhatsApp de esta empresa.';}
-    $source=match($kind){'order'=>'index.php?id='.$id,'delivery'=>'operaciones.php?type=delivery&id='.$id,default=>'index.php?'.http_build_query(['type'=>$type,'id'=>$id])};
-    $modules=require __DIR__.'/config/modules.php';$moduleKey=match($kind){'order'=>'ventas','delivery'=>'inventario',default=>'contabilidad'};$module=$modules[$moduleKey];$databaseStatus=getDatabaseStatus();
+    $source=match($kind){'order','purchase'=>'index.php?id='.$id,'receipt'=>'operaciones.php?type=receipt&id='.$id,'delivery'=>'operaciones.php?type=delivery&id='.$id,default=>'index.php?'.http_build_query(['type'=>$kind==='receipt'?'receipt':$type,'id'=>$id])};
+    $modules=require __DIR__.'/config/modules.php';$moduleKey=match($kind){'purchase'=>'compras','order'=>'ventas','delivery','receipt'=>'inventario',default=>'contabilidad'};$module=$modules[$moduleKey];$databaseStatus=getDatabaseStatus();
     ob_start();require dirname(__DIR__).'/html/accounting/whatsapp.php';echo permissionRenderHtml(ob_get_clean());
 }

@@ -1,6 +1,7 @@
 (() => {
     'use strict';
-    const form = document.querySelector('[data-quotation-form],[data-direct-form][data-request-mode="0"]');
+    const form = document.querySelector('[data-order-form],[data-quotation-form],[data-direct-form][data-request-mode="0"]');
+    const supplier=form?.matches('[data-order-form]');
     const direct = form?.matches('[data-direct-form]');
     const check = form?.querySelector('[data-unregistered-customer]');
     const button = form?.querySelector('[data-create-sales-customer]');
@@ -8,7 +9,7 @@
     if ((!direct && !check) || !button || !dialog || form.dataset.permissionReadonly === 'true') return;
     const frame = dialog.querySelector('[data-sales-customer-frame]');
     const loading = dialog.querySelector('[data-sales-customer-loading]');
-    const customer = form.querySelector('[data-quotation-customer],[name="customer_id"]');
+    const customer = form.querySelector('[data-purchase-supplier],[data-quotation-customer],[name="customer_id"]');
     const result = document.querySelector('[data-sales-customer-result]');
     let scope = '';
     check?.addEventListener('input', event => event.stopPropagation());
@@ -18,6 +19,7 @@
         scope = form.querySelector('[name="company_scope"]')?.value || '';
         const url = new URL('../contactos/index.php', window.location.href);
         url.search = new URLSearchParams({new: '1', sales_wizard: '1', wizard_scope: scope});
+        if(supplier)url.searchParams.set('wizard_role','supplier');
         if(direct)url.searchParams.set('direct_seller_id',form.elements.seller_id.value);
         loading.hidden = false; result.hidden = true;
         frame.src = url.href; dialog.showModal();
@@ -38,7 +40,7 @@
         customer.value = String(record.id);
         customer.dispatchEvent(new Event('change', {bubbles: true}));
         if(check){check.checked = false; button.hidden = true;}dialog.close();
-        result.textContent = 'Cliente creado y seleccionado: ' + record.name; result.hidden = false;
+        result.textContent = (supplier?'Proveedor creado y seleccionado: ':'Cliente creado y seleccionado: ') + record.name; result.hidden = false;
         (customer.parentElement.querySelector('[role="combobox"]') || customer).focus();
     });
 })();

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-function documentMessageKinds(): array {return ['order'=>'Mensaje de venta','delivery'=>'Mensaje de entrega','invoice'=>'Mensaje de factura'];}
+function documentMessageKinds(): array {return ['order'=>'Mensaje de venta','delivery'=>'Mensaje de entrega','invoice'=>'Mensaje de factura','purchase'=>'Mensaje de compra','receipt'=>'Mensaje de recepción'];}
 function companyDocumentMessageTemplates(array $settings): array {
     foreach(documentMessageKinds() as $kind=>$label)$settings['message_template_'.$kind]??=$settings['message_template']??companyMailDefaultMessage();
     return $settings;
