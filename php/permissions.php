@@ -139,7 +139,7 @@ function permissionAction(string $resource,mixed $action,?int $id): ?string
     if($resource==='ajustes.whatsapp')return 'configure';
     if(in_array($action,['prepare_whatsapp','revoke_whatsapp','mark_whatsapp_sent'],true))return 'send';
     if($action==='send_documents')return 'send';
-    if($resource==='compra_directa.purchases'&&$action==='direct_purchase')return 'create';
+    if($resource==='compra_directa.purchases'){if($action==='direct_purchase')return 'create';if($action==='direct_purchase_payment')return 'register_payment';if($action==='direct_purchase_return')return 'return';}
     if(!is_string($action))return null;
     if(str_ends_with($resource,'.configuration'))return 'configure';
     if(in_array($action,['move_account','attach_table','detach_table','change_table_service'],true))return 'edit';

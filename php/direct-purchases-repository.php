@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/direct-sales-repository.php';
+require_once __DIR__.'/direct-purchases-operations.php';
 
 function directPurchaseCatalogs(CompanyConnection $db): array {
     $catalogs=loadPurchaseCatalogs($db,null);

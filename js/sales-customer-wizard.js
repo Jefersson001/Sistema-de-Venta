@@ -1,7 +1,7 @@
 (() => {
     'use strict';
-    const form = document.querySelector('[data-order-form],[data-quotation-form],[data-direct-form][data-request-mode="0"]');
-    const supplier=form?.matches('[data-order-form]');
+    const form = document.querySelector('[data-purchase-checkout],[data-order-form],[data-quotation-form],[data-direct-form][data-request-mode="0"]');
+    const supplier=form?.matches('[data-order-form],[data-purchase-checkout]');
     const direct = form?.matches('[data-direct-form]');
     const check = form?.querySelector('[data-unregistered-customer]');
     const button = form?.querySelector('[data-create-sales-customer]');

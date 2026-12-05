@@ -48,7 +48,7 @@ try{
     $db->exec("INSERT INTO inventory_products(name,purchase_enabled,product_type,cost_price,currency_code) VALUES('Servicio compra rápida',1,'service',5,'USD')");$serviceProduct=(int)$db->lastInsertId();
     $service=$post;$service['request_key']=bin2hex(random_bytes(32));$service['lines_json']=json_encode([['product_id'=>$serviceProduct,'quantity'=>'1','unit_price'=>'5']]);$serviceResponse=authTestRequest($server,$path,$cookie,$service);dpCheck($serviceResponse[0]===303,'Service purchase failed.');preg_match('/[?&]id=(\d+)/',$serviceResponse[2],$serviceMatch);dpCheck($db->query('SELECT operation_id FROM direct_purchase_checkouts WHERE id='.(int)$serviceMatch[1])->fetchColumn()===null,'Service created a stock receipt.');
     $records=$db->query('SELECT * FROM direct_purchase_checkouts ORDER BY id')->fetchAll();$migration($db);dpCheck($records===$db->query('SELECT * FROM direct_purchase_checkouts ORDER BY id')->fetchAll(),'Repeated migration altered data.');
-    [, $html]=authTestRequest($server,$path.'?id='.$checkout,$cookie);dpCheck(str_contains($html,'Factura / registrar pago')&&str_contains($html,'04121234567'),'Detail links or phone missing.');
+    [, $html]=authTestRequest($server,$path.'?id='.$checkout,$cookie);dpCheck(str_contains($html,'Registrar pago')&&str_contains($html,'04121234567'),'Detail links or phone missing.');
     [, $home]=authTestRequest($server,'/index.php',$cookie);dpCheck(str_contains($home,'data-module="compra_directa"'),'Module missing from launcher.');
     require_once dirname(__DIR__).'/php/company-repository.php';
     $other=createBusinessCompany($db,['name'=>'Otra empresa de prueba'],$actor);$db->exec('SET @nexo_company_id='.$other.',@nexo_actor_id='.$actor);
@@ -63,9 +63,12 @@ try{
         [, $loginForm]=authTestRequest($server,'/login.php',$readCookie);authTestRequest($server,'/login.php',$readCookie,['csrf'=>authTestToken($loginForm),'login'=>$login.'.read','password'=>$password]);
         [, $readForm]=authTestRequest($server,$path.'?view=history',$readCookie);dpCheck(!str_contains($readForm,'data-purchase-checkout')&&str_contains($readForm,'Proveedor QA directo'),'Readonly history incorrect.');
         $denied=$post;$denied['request_key']=bin2hex(random_bytes(32));$denied['csrf']=authTestToken($readForm);$denied['company_scope']=authTestToken($readForm,'company_scope');dpCheck(authTestRequest($server,$path,$readCookie,$denied)[0]===403,'Readonly user purchased.');
+        foreach(['direct_purchase_payment','direct_purchase_return'] as $action){$denied['action']=$action;dpCheck(authTestRequest($server,$path.'?id='.$checkout,$readCookie,$denied)[0]===403,'Readonly user performed '.$action);}
     }finally{unlink($readCookie);}
+    require __DIR__.'/direct-purchases-management-cases.php';
     if(in_array('--browser',$argv,true)){
-        $env=getenv();foreach(['NEXO_TEST_BASE_URL'=>$server['url'],'NEXO_TEST_LOGIN'=>$login,'NEXO_TEST_PASSWORD'=>$password,'NEXO_PURCHASE_SUPPLIER'=>$supplier,'NEXO_PURCHASE_LOCATION'=>$location,'NEXO_PURCHASE_TERM'=>$term,'NEXO_PURCHASE_PRODUCT'=>$product] as $key=>$value)$env[$key]=(string)$value;
+        for($n=1;$n<=25;$n++)$db->prepare("INSERT INTO inventory_products(name,purchase_enabled,product_type,cost_price,currency_code) VALUES(?,1,'service',1,'USD')")->execute(['Catalogo QA '.str_pad((string)$n,2,'0',STR_PAD_LEFT)]);
+        $env=getenv();foreach(['NEXO_TEST_BASE_URL'=>$server['url'],'NEXO_TEST_LOGIN'=>$login,'NEXO_TEST_PASSWORD'=>$password,'NEXO_PURCHASE_SUPPLIER'=>$supplier,'NEXO_PURCHASE_LOCATION'=>$location,'NEXO_PURCHASE_TERM'=>$term,'NEXO_PURCHASE_PRODUCT'=>$product,'NEXO_PURCHASE_TAX'=>$tax] as $key=>$value)$env[$key]=(string)$value;
         $process=proc_open(['node',__DIR__.'/direct-purchases-ui.js'],[0=>['pipe','r'],1=>STDOUT,2=>STDERR],$pipes,dirname(__DIR__),$env,['bypass_shell'=>true,'create_new_console'=>false]);fclose($pipes[0]);dpCheck(proc_close($process)===0,'Browser purchase failed.');
     }
     echo "PASS: compra directa, orden/recepción/factura nativas, stock, crédito, teléfono, reintento sin duplicados, CSRF, rollback por lote faltante, recepción con vencimiento y migración repetida con datos previos.\n";
