@@ -65,7 +65,7 @@ try{
         $denied=$post;$denied['request_key']=bin2hex(random_bytes(32));$denied['csrf']=authTestToken($readForm);$denied['company_scope']=authTestToken($readForm,'company_scope');dpCheck(authTestRequest($server,$path,$readCookie,$denied)[0]===403,'Readonly user purchased.');
         foreach(['direct_purchase_payment','direct_purchase_return'] as $action){$denied['action']=$action;dpCheck(authTestRequest($server,$path.'?id='.$checkout,$readCookie,$denied)[0]===403,'Readonly user performed '.$action);}
     }finally{unlink($readCookie);}
-    require __DIR__.'/direct-purchases-management-cases.php';
+    if(!in_array('--ui-only',$argv,true))require __DIR__.'/direct-purchases-management-cases.php';
     if(in_array('--browser',$argv,true)){
         for($n=1;$n<=25;$n++)$db->prepare("INSERT INTO inventory_products(name,purchase_enabled,product_type,cost_price,currency_code) VALUES(?,1,'service',1,'USD')")->execute(['Catalogo QA '.str_pad((string)$n,2,'0',STR_PAD_LEFT)]);
         $env=getenv();foreach(['NEXO_TEST_BASE_URL'=>$server['url'],'NEXO_TEST_LOGIN'=>$login,'NEXO_TEST_PASSWORD'=>$password,'NEXO_PURCHASE_SUPPLIER'=>$supplier,'NEXO_PURCHASE_LOCATION'=>$location,'NEXO_PURCHASE_TERM'=>$term,'NEXO_PURCHASE_PRODUCT'=>$product,'NEXO_PURCHASE_TAX'=>$tax] as $key=>$value)$env[$key]=(string)$value;
