@@ -33,7 +33,11 @@ try{
     $oldSale=$order($parent,'1');transitionSalesQuotation($db,$oldSale,1,'sale');
     $oldPurchase=$order($parent,'1',true);transitionPurchaseOrder($db,$oldPurchase,1,'purchase');
     $oldDraft=$order($parent,'1');$oldManual=$movement($parent,'1');
-    $strawberry=inventoryCreateVariant($db,['parent_product_id'=>$parent,'name'=>'Torta de fresa QA']);$chocolate=inventoryCreateVariant($db,['parent_product_id'=>$parent,'name'=>'Torta de chocolate QA']);
+    // New variants are refused while the parent owns stock or open work; these rows stand for
+    // variants created before that guard existed, so the legacy paths below stay covered.
+    templateReject(fn()=>inventoryCreateVariant($db,['parent_product_id'=>$parent,'name'=>'Variante nueva sobre stock QA']),'First variant accepted over parent stock.');
+    $legacyVariant=static function(string $name)use($db,$parent):int{$db->prepare('INSERT INTO inventory_products(name,parent_product_id,sale_enabled,purchase_enabled,product_type,sale_price,cost_price,invoice_policy,currency_code,commission_type,commission_value) SELECT ?,id,sale_enabled,purchase_enabled,product_type,sale_price,cost_price,invoice_policy,currency_code,commission_type,commission_value FROM inventory_products WHERE id=?')->execute([$name,$parent]);return (int)$db->lastInsertId();};
+    $strawberry=$legacyVariant('Torta de fresa QA');$chocolate=$legacyVariant('Torta de chocolate QA');
     $finish($movement($strawberry,'10'));$finish($movement($chocolate,'10'));
     templateCheck(loadInventoryProductStock($db,$parent)['total']==='20.00','Template must sum 10 strawberry + 10 chocolate.');
     templateCheck(loadInventoryProductStock($db,$parent,true)['total']==='3.00','Legacy stock must remain separate, without duplication.');

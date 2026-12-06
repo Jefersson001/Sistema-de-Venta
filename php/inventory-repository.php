@@ -187,7 +187,8 @@ function saveInventoryProduct(PDO $db, array $data, ?int $id,?string $expectedRe
     if($id&&$parent!=($old['parent_product_id']??null))throw new InvalidArgumentException('No puedes cambiar el producto principal de un producto ya creado.');
     if($parent){
         if($id===(int)$parent)throw new InvalidArgumentException('Una variante no puede ser su propio producto principal.');
-        inventoryProductParent($db,(int)$parent,true);
+        $parentRow=inventoryProductParent($db,(int)$parent,true);
+        if(!$id)inventoryGuardFirstVariant($db,$parentRow);
     }
     if($id){
         $q=$db->prepare('SELECT * FROM inventory_products WHERE id=? FOR UPDATE');$q->execute([$id]);$current=$q->fetch();if(!$current)throw new InvalidArgumentException('El producto ya no está disponible.');

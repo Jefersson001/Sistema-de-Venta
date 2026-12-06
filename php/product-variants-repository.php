@@ -45,6 +45,26 @@ function inventoryProductParent(PDO $db,int $id,bool $lock=false): array
     return $parent;
 }
 
+/**
+ * The first variant turns its parent into a template, which can no longer move stock.
+ * Refuse it while the parent still owns stock or open inventory work, or that stock
+ * would be stranded (hidden from the family totals and impossible to deliver).
+ * Call with the parent row locked; stock transitions lock the same product row.
+ */
+function inventoryGuardFirstVariant(PDO $db,array $parent): void
+{
+    if(inventoryIsTemplate($db,(int)$parent['id'],true))return;
+    $name='«'.$parent['name'].'»';
+    $q=$db->prepare("SELECT COALESCE(SUM(s.quantity),0) FROM inventory_stock s JOIN inventory_locations l ON l.id=s.location_id WHERE s.product_id=? AND l.location_type='internal'");
+    $q->execute([$parent['id']]);$stock=(string)$q->fetchColumn();
+    if(bccomp($stock,'0',2)!==0)throw new InvalidArgumentException($name.' tiene '.$stock.' unidades en almacén. Al crear su primera variante pasa a ser una plantilla y ese stock quedaría inmovilizado. Vende, entrega o traslada esas existencias antes de crear variantes.');
+    $q=$db->prepare('SELECT 1 FROM inventory_reservations WHERE product_id=? LIMIT 1');$q->execute([$parent['id']]);
+    if($q->fetchColumn())throw new InvalidArgumentException($name.' tiene cantidades reservadas. Valida o cancela esas operaciones antes de crear su primera variante.');
+    $q=$db->prepare("SELECT o.name FROM inventory_operation_lines l JOIN inventory_operations o ON o.id=l.operation_id WHERE l.product_id=? AND o.status IN('draft','waiting','ready') ORDER BY o.id LIMIT 1");
+    $q->execute([$parent['id']]);$open=$q->fetchColumn();
+    if($open!==false)throw new InvalidArgumentException($name.' tiene operaciones de inventario abiertas ('.$open.'). Valídalas o cancélalas antes de crear su primera variante.');
+}
+
 function inventoryCreateVariant(PDO $db,array $input): int
 {
     $parentId=inventoryId($input['parent_product_id']??null);
