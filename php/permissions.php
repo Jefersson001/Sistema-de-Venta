@@ -68,7 +68,7 @@ function permissionRequire(string $resource,string $action='read',?int $id=null,
 }
 function permissionInvoiceResource(string $type): string { return 'contabilidad.'.($type==='supplier'?'supplier':'customer').'_invoices'; }
 function permissionPaymentResource(string $type): string { return 'contabilidad.'.($type==='supplier'?'supplier':'customer').'_payments'; }
-function permissionOperationResource(string $type): string { return 'inventario.'.match($type){'receipt'=>'receipts','internal'=>'internal',default=>'deliveries'}; }
+function permissionOperationResource(string $type): string { return 'inventario.'.match($type){'receipt'=>'receipts','internal'=>'internal','adjustment'=>'adjustments',default=>'deliveries'}; }
 function permissionTreasuryResource(int $id): ?string
 {
     static $cache=[];if(array_key_exists($id,$cache))return $cache[$id];$original=$id;$db=createDatabaseConnection();
@@ -121,6 +121,7 @@ function permissionRoute(string $path,array $query): ?string
         'compras/index.php','compras/orden.php'=>'compras.orders',
         'inventario/index.php','inventario/variantes.php'=>'inventario.products',
         'inventario/lotes.php'=>'inventario.lots',
+        'inventario/ajustes.php'=>'inventario.adjustments',
         'inventario/operaciones.php'=>permissionOperationResource(is_string($query['type']??null)?$query['type']:'delivery'),
         'inventario/informes.php'=>match($query['view']??'movements'){'stock'=>'inventario.stock','sold'=>'ventas.orders','purchased'=>'compras.orders',default=>'inventario.movements'},
         'contabilidad/index.php'=>permissionInvoiceResource(is_string($query['type']??null)?$query['type']:'customer'),
@@ -157,6 +158,7 @@ function permissionAction(string $resource,mixed $action,?int $id): ?string
     if(str_starts_with($action,'save_'))return $resource==='ajustes.company'?'edit':($id?'edit':'create');
     if($action==='add_payment_proof')return 'edit';
     if($action==='initialize_tracking')return 'create';
+    if($resource==='inventario.adjustments'){if($action==='load_adjustment_stock')return $id?'edit':'create';if($action==='apply_adjustment')return 'validate';if($action==='cancel_adjustment')return 'cancel';}
     return match($action){'toggle_active'=>'archive','mark_sent','mark_invoice_sent'=>'send',
         'confirm_sale','confirm_purchase','confirm_invoice','confirm_operation','post_payment','confirm_treasury'=>'confirm',
         'cancel_quotation','cancel_purchase','cancel_invoice','cancel_operation','cancel_payment','cancel_treasury'=>'cancel',
@@ -175,7 +177,7 @@ function permissionModuleUrl(string $module): ?string
         'ventas'=>['index.php','comisiones.php','pagos-comisiones.php','configuracion.php'],
         'compras'=>['index.php','configuracion.php'],
         'compra_directa'=>permissionHas('compra_directa.purchases','create')?['index.php','index.php?view=history']:['index.php?view=history'],
-        'inventario'=>['index.php','lotes.php','operaciones.php?type=delivery','operaciones.php?type=receipt','operaciones.php?type=internal','informes.php?view=stock','informes.php?view=movements','configuracion.php'],
+        'inventario'=>['index.php','lotes.php','operaciones.php?type=delivery','operaciones.php?type=receipt','operaciones.php?type=internal','ajustes.php','informes.php?view=stock','informes.php?view=movements','configuracion.php'],
         'contabilidad'=>['index.php?type=customer','index.php?type=supplier','pagos.php?type=customer','pagos.php?type=supplier','tesoreria.php?kind=income','tesoreria.php?kind=expense','tesoreria.php?kind=transfer','tesoreria.php?kind=opening','ingresos-egresos.php','configuracion.php'],
         'ajustes'=>['index.php','empresa.php','grupos.php','usuarios.php'],default=>[]};
     foreach($routes as $route){$url=authBasePath().'/modules/'.$module.'/'.$route;if(permissionUrlAllowed($url))return $url;}

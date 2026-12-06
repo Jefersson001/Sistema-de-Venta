@@ -51,6 +51,7 @@ function accessResources(): array
         ['inventario','deliveries','Entregas','read,create,edit,confirm,reserve,validate,cancel,return,create_invoice,send',true],
         ['inventario','receipts','Recepciones','read,create,edit,confirm,reserve,validate,cancel,return,create_invoice,send',false],
         ['inventario','internal','Movimientos internos','read,create,edit,confirm,reserve,validate,cancel',false],
+        ['inventario','adjustments','Ajustes de inventario (conteo físico)','read,create,edit,validate,cancel',false],
         ['inventario','stock','Existencias por ubicación','read',false],
         ['inventario','movements','Historial de movimientos','read',false],
         ['inventario','configuration','Categorías, almacenes y ubicaciones','read,configure',false],
@@ -185,7 +186,7 @@ function accessInitialGroups(): array
             'contactos.contacts'=>['all','read'], 'inventario.products'=>['all','read,create,edit'],
             'inventario.deliveries'=>['all','read,create,edit,confirm,reserve,validate,cancel,return,send'],
             'inventario.receipts'=>['all','read,create,edit,confirm,reserve,validate,cancel,return'],
-            'inventario.internal'=>['all','*'],'inventario.stock'=>['all','read'],
+            'inventario.internal'=>['all','*'],'inventario.adjustments'=>['all','*'],'inventario.stock'=>['all','read'],
             'inventario.movements'=>['all','read'],'inventario.configuration'=>['all','read,configure'],
         ]],
         'accounting'=>['Contabilidad','Facturas, cobros, pagos, Tesorería y pagos de comisiones.',[
@@ -202,7 +203,7 @@ function accessInitialGroups(): array
             'dashboard.business'=>['all','read'],'dashboard.inventory'=>['all','read'],'dashboard.tasks'=>['all','read'],
             'contactos.contacts'=>['all','read'],'ventas.orders'=>['all','read'],'compras.orders'=>['all','read'],
             'inventario.products'=>['all','read'],'inventario.deliveries'=>['all','read'],'inventario.receipts'=>['all','read'],
-            'inventario.internal'=>['all','read'],'inventario.stock'=>['all','read'],'inventario.movements'=>['all','read'],
+            'inventario.internal'=>['all','read'],'inventario.adjustments'=>['all','read'],'inventario.stock'=>['all','read'],'inventario.movements'=>['all','read'],
         ]],
     ];
     $resources=accessResources(); $result=[];

@@ -18,6 +18,7 @@ function navigationSearchCatalog(): array
     $add('inventario',['Productos'],'index.php','artículos mercancía servicios catálogo');
     $add('inventario',['Productos','Variantes del producto'],'variantes.php','colores tallas');
     $add('inventario',['Productos','Lotes y números de serie'],'lotes.php','series seriales vencimientos caducidad trazabilidad');
+    $add('inventario',['Operaciones','Ajustes de inventario'],'ajustes.php','conteo fisico inventario fisico ajuste merma perdida existencias diferencias');
     foreach(['delivery'=>'Entregas','receipt'=>'Recepciones','internal'=>'Movimientos internos'] as $type=>$label)$add('inventario',['Operaciones',$label],'operaciones.php?type='.$type);
     foreach(['movements'=>'Historial de movimientos','stock'=>'Existencias por ubicación'] as $view=>$label)$add('inventario',['Informes',$label],'informes.php?view='.$view,'stock almacén');
     foreach(['categories'=>'Categorías','warehouses'=>'Almacenes','locations'=>'Ubicaciones'] as $section=>$label)$add('inventario',['Configuración',$label],'configuracion.php?section='.$section);

@@ -26,6 +26,20 @@ Indicadores del producto: Cantidad a la mano suma los balances actuales de todas
 
 Instalar con `php/install-inventory.php` y verificar con `test/inventory-operations.php` mediante el ejecutable de PHP.
 
+## Ajustes de inventario (conteo físico)
+
+Operaciones → Ajustes de inventario registra conteos físicos y correcciones de existencias en una ubicación interna. Las referencias son AJU/00001. El ajuste tiene Borrador, Aplicado y Cancelado.
+
+- Cada línea indica producto, cantidad contada y, si el producto usa seguimiento, el lote o número de serie contado. «En sistema» muestra la existencia actual de la línea y «Diferencia» se calcula al escribir.
+- «Cargar existencias de la ubicación» guarda el borrador y agrega los productos y lotes con existencia que aún no están en el conteo. Esas líneas quedan «Sin contar».
+- Las líneas sin cantidad contada no se ajustan. 0 retira toda la existencia de la línea. Un lote o serie nuevo se crea al aplicar, con el vencimiento indicado.
+- Guardar no modifica existencias. Aplicar calcula la diferencia contra la existencia de ese momento, no contra la que se vio al contar.
+- Las diferencias se mueven contra la ubicación virtual «Pérdidas de inventario» (tipo `inventory`, una por empresa). Se registran como operaciones realizadas AJU/00001-E (entradas) y AJU/00001-S (salidas), visibles en el Historial de movimientos y en la trazabilidad de cada lote.
+- No se aplica un conteo por debajo de lo reservado por operaciones listas, ni una serie que ya está en otra ubicación interna. Tampoco se cuentan servicios ni plantillas de variantes.
+- Permiso `inventario.adjustments`: consultar, crear, editar, aplicar (validate) y cancelar. La migración lo otorga a Administrador e Inventario, y la consulta al grupo Consulta.
+
+Migración: `php/migrations/versioned/20261206165518_ajustes_inventario.php`. Prueba: `php test/inventory-adjustments.php` (incluye `test/inventory-adjustments-ui.js`).
+
 La vista principal abre Productos en un listado con búsqueda y paginación. «Nuevo producto» o un registro abre un formulario separado con nombre y casillas independientes Venta y Compra. Ambas casillas comienzan desmarcadas. El formulario tiene seis pestañas, en este orden: Información general, Variantes, Ventas, Compras, Inventario y Contabilidad. Los datos se guardan en MySQL.
 
 Información general incluye precio de venta, impuesto de venta, impuesto de compra y categoría. El precio se almacena como decimal con dos posiciones, comienza en 0.00 y acepta punto o coma decimal. Las relaciones son opcionales; cada impuesto pertenece al módulo correspondiente, Ventas o Compras, y la categoría usa el catálogo de Inventario. Los catálogos de impuestos se administran en Configuración de Compras y Ventas, con solo el nombre. Compras permite configurar precios por proveedor; las demás pestañas pendientes siguen vacías. El costo de referencia se actualiza al recibir una compra y se puede configurar en Información general.

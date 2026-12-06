@@ -47,6 +47,7 @@ function startAuthTestServer(): array
         // Current application views also exercise the additive purchase-management fields.
         $purchaseMigration=require dirname(__DIR__).'/php/migrations/versioned/20261205141846_completar_gestion_compras.php';$purchaseMigration($db);
         $directPurchaseMigration=require dirname(__DIR__).'/php/migrations/versioned/20261205204550_completar_compras_directas.php';$directPurchaseMigration($db);
+        $adjustmentMigration=require dirname(__DIR__).'/php/migrations/versioned/20261206165518_ajustes_inventario.php';$adjustmentMigration($db);
         $socket=stream_socket_server('tcp://127.0.0.1:0',$errno,$error);if(!$socket)throw new RuntimeException('No se pudo reservar un puerto de prueba.');
         $port=(int)substr(strrchr(stream_socket_get_name($socket,false),':'),1);fclose($socket);
         $server['url']='http://127.0.0.1:'.$port.'/project';$server['log']=tempnam(__DIR__,'.auth-server-log-');

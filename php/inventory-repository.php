@@ -34,7 +34,9 @@ function validateInventoryStorage(string $section, array $input, array $warehous
     if ($section === 'locations') {
         $original = inventoryCategoryRecord($locations, $id);
         $location_type = $input['location_type'] ?? ($original['location_type'] ?? 'internal');
-        if (! is_string($location_type) || ! in_array($location_type, ['internal', 'customer', 'supplier'], true)) { $errors[] = 'Selecciona un tipo de ubicación válido.'; $location_type = 'internal'; }
+        // 'inventory' (Pérdidas de inventario) is a system location: it can be renamed, never created or retyped.
+        $allowedTypes = ($original['location_type'] ?? '') === 'inventory' ? ['inventory'] : ['internal', 'customer', 'supplier'];
+        if (! is_string($location_type) || ! in_array($location_type, $allowedTypes, true)) { $errors[] = 'Selecciona un tipo de ubicación válido.'; $location_type = 'internal'; }
         $data['location_type'] = $location_type;
         $warehouse = $location_type === 'internal' ? inventoryId($input['warehouse_id'] ?? null) : null;
         $parent = inventoryId($input['parent_id'] ?? null);
