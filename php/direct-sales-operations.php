@@ -216,7 +216,7 @@ function directDaySummary(PDO $db,int $seller,string $date): array {
     $summary['inventory_at_submission']=$location?directSupplyStock($db,$location):[];$summary['captured_at']=date('c');
     if($location){
         $summary['stock']=[];$q=$db->prepare("SELECT m.product_id,p.name,o.operation_type,o.return_of_id,m.quantity FROM inventory_stock_moves m JOIN inventory_operations o ON o.id=m.operation_id JOIN inventory_products p ON p.id=m.product_id WHERE m.company_id=? AND m.location_id=? AND DATE(m.created_at)=? ORDER BY m.id");$q->execute([companyActiveId(),$location,$date]);
-        foreach($q->fetchAll() as $move){$id=$move['product_id'];$summary['stock'][$id]??=['name'=>$move['name'],'received'=>'0.00','returned'=>'0.00','sold'=>'0.00','client_return'=>'0.00'];$positive=bccomp($move['quantity'],'0',2)>0;$qty=$positive?$move['quantity']:bcsub('0',$move['quantity'],2);$field=$move['operation_type']==='delivery'?($positive?'client_return':'sold'):($positive?'received':'returned');$summary['stock'][$id][$field]=bcadd($summary['stock'][$id][$field],$qty,2);}
+        foreach($q->fetchAll() as $move){$id=$move['product_id'];$summary['stock'][$id]??=['name'=>$move['name'],'received'=>'0.00','returned'=>'0.00','sold'=>'0.00','client_return'=>'0.00'];$positive=bccomp($move['quantity'],'0',2)>0;$qty=$positive?$move['quantity']:bcsub('0',$move['quantity'],2);if($move['operation_type']==='adjustment'){$summary['stock'][$id]['adjusted']=bcadd($summary['stock'][$id]['adjusted']??'0.00',$move['quantity'],2);continue;}$field=$move['operation_type']==='delivery'?($positive?'client_return':'sold'):($positive?'received':'returned');$summary['stock'][$id][$field]=bcadd($summary['stock'][$id][$field],$qty,2);}
     }
     return $summary;
 }

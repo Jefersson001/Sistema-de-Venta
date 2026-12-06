@@ -122,6 +122,7 @@ function permissionRoute(string $path,array $query): ?string
         'inventario/index.php','inventario/variantes.php'=>'inventario.products',
         'inventario/lotes.php'=>'inventario.lots',
         'inventario/ajustes.php'=>'inventario.adjustments',
+        'inventario/unidades.php'=>'inventario.configuration',
         'inventario/operaciones.php'=>permissionOperationResource(is_string($query['type']??null)?$query['type']:'delivery'),
         'inventario/informes.php'=>match($query['view']??'movements'){'stock'=>'inventario.stock','sold'=>'ventas.orders','purchased'=>'compras.orders',default=>'inventario.movements'},
         'contabilidad/index.php'=>permissionInvoiceResource(is_string($query['type']??null)?$query['type']:'customer'),
@@ -158,6 +159,7 @@ function permissionAction(string $resource,mixed $action,?int $id): ?string
     if(str_starts_with($action,'save_'))return $resource==='ajustes.company'?'edit':($id?'edit':'create');
     if($action==='add_payment_proof')return 'edit';
     if($action==='initialize_tracking')return 'create';
+    if($action==='generate_variants')return 'create';
     if($resource==='inventario.adjustments'){if($action==='load_adjustment_stock')return $id?'edit':'create';if($action==='apply_adjustment')return 'validate';if($action==='cancel_adjustment')return 'cancel';}
     return match($action){'toggle_active'=>'archive','mark_sent','mark_invoice_sent'=>'send',
         'confirm_sale','confirm_purchase','confirm_invoice','confirm_operation','post_payment','confirm_treasury'=>'confirm',

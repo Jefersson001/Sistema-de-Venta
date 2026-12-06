@@ -95,7 +95,7 @@ function validateInventoryStockOperation(PDO $db, int $id, ?int $version): void
             $balance->execute([$delta['product_id'], $delta['location_id']]);
             $next = bcadd((string) $balance->fetchColumn(), $delta['quantity'], 2);
             $locationType = storageRecord($storage['locations'], $delta['location_id'])['location_type'];
-            if ($locationType === 'internal' && bccomp($next, inventoryReserved($db, $delta['product_id'], $delta['location_id'], $id), 2) < 0) { throw new InvalidArgumentException('No hay cantidad suficiente a la mano en la ubicación de origen para uno de los productos.'); }
+            if ($locationType === 'internal' && ! inventoryIsConsumable($db, $delta['product_id']) && bccomp($next, inventoryReserved($db, $delta['product_id'], $delta['location_id'], $id), 2) < 0) { throw new InvalidArgumentException('No hay cantidad suficiente a la mano en la ubicación de origen para uno de los productos.'); }
             if (bccomp($next, '999999999999999.99', 2) > 0 || bccomp($next, '-999999999999999.99', 2) < 0) { throw new InvalidArgumentException('La cantidad supera el máximo admitido.'); }
             $db->prepare('UPDATE inventory_stock SET quantity = ? WHERE product_id = ? AND location_id = ?')->execute([$next, $delta['product_id'], $delta['location_id']]);
         }
@@ -105,7 +105,7 @@ function validateInventoryStockOperation(PDO $db, int $id, ?int $version): void
         if ($type==='receipt' && empty($operation['return_of_id'])) {
             $costs=[];
             foreach($lines as $line) if($line['purchase_line_id'] && bccomp($line['quantity'],'0',2)>0) {
-                $price=$db->prepare('SELECT l.unit_price,o.currency_code,o.currency_primary_code AS primary_code,o.currency_alternate_code AS alternate_code,o.exchange_rate FROM purchase_order_lines l JOIN purchase_orders o ON o.id=l.order_id WHERE l.id=?');$price->execute([$line['purchase_line_id']]);$purchasePrice=$price->fetch();$productCurrency=$db->prepare('SELECT currency_code FROM inventory_products WHERE id=?');$productCurrency->execute([$line['product_id']]);$price=accountingConvert($purchasePrice['unit_price'],$purchasePrice['currency_code'],(string)$productCurrency->fetchColumn(),$purchasePrice);
+                $price=$db->prepare('SELECT l.unit_price/l.uom_factor AS unit_price,o.currency_code,o.currency_primary_code AS primary_code,o.currency_alternate_code AS alternate_code,o.exchange_rate FROM purchase_order_lines l JOIN purchase_orders o ON o.id=l.order_id WHERE l.id=?');$price->execute([$line['purchase_line_id']]);$purchasePrice=$price->fetch();$productCurrency=$db->prepare('SELECT currency_code FROM inventory_products WHERE id=?');$productCurrency->execute([$line['product_id']]);$price=accountingConvert($purchasePrice['unit_price'],$purchasePrice['currency_code'],(string)$productCurrency->fetchColumn(),$purchasePrice);
                 $product=(int)$line['product_id'];$costs[$product]??=['quantity'=>'0.00','amount'=>'0.00'];
                 $costs[$product]['quantity']=bcadd($costs[$product]['quantity'],$line['quantity'],2);$costs[$product]['amount']=bcadd($costs[$product]['amount'],bcmul($line['quantity'],$price,5),5);
             }
@@ -118,6 +118,12 @@ function validateInventoryStockOperation(PDO $db, int $id, ?int $version): void
         }
         $db->commit();
     } catch (Throwable $exception) { $db->rollBack(); throw $exception; }
+}
+
+/** Consumables may leave an internal balance below zero: availability is not controlled. */
+function inventoryIsConsumable(PDO $db, int $product): bool
+{
+    $q=$db->prepare('SELECT consumable FROM inventory_products WHERE id=?');$q->execute([$product]);return (bool)$q->fetchColumn();
 }
 
 function loadInventoryProductStock(PDO $db, int $id,bool $exact=false): array
@@ -148,7 +154,7 @@ function loadInventoryProductIndicators(PDO $db, int $id,bool $exact=false): arr
             WHERE l.product_id IN ($ids) AND q.status = 'sale' AND ".permissionWhere('ventas.orders','q')." AND q.order_date >= :since");
         $sold->execute(['since' => inventorySalesHistorySince()]); $values['sold'] = (string) $sold->fetchColumn();
     }
-    $bought = $db->prepare("SELECT COALESCE(SUM(l.quantity), 0.00) FROM purchase_order_lines l JOIN purchase_orders o ON o.id = l.order_id
+    $bought = $db->prepare("SELECT COALESCE(ROUND(SUM(l.quantity*l.uom_factor),2), 0.00) FROM purchase_order_lines l JOIN purchase_orders o ON o.id = l.order_id
         WHERE l.product_id IN ($ids) AND o.status = 'purchase' AND ".permissionWhere('compras.orders','o')." AND o.approved_date >= :since");
     $bought->execute(['since' => (new DateTimeImmutable('now', new DateTimeZone('America/Caracas')))->modify('-1 year')->format('Y-m-d')]);
     $values['purchased'] = (string) $bought->fetchColumn();

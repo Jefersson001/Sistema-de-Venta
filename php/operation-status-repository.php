@@ -29,7 +29,9 @@ function transitionInventoryOperation(PDO $db,int $id,?int $version,string $acti
             $needed=[];
             $hasQuantities=(bool)array_filter($lines,static fn($l)=>bccomp($l['quantity'],'0',2)>0);
             foreach($lines as $l){
-                $p=$db->prepare('SELECT product_type FROM inventory_products WHERE id=?');$p->execute([$l['product_id']]);if($p->fetchColumn()!=='goods')throw new InvalidArgumentException('Los servicios no generan movimientos de inventario.');
+                $p=$db->prepare('SELECT product_type,consumable FROM inventory_products WHERE id=?');$p->execute([$l['product_id']]);$kind=$p->fetch();if(($kind['product_type']??null)!=='goods')throw new InvalidArgumentException('Los servicios no generan movimientos de inventario.');
+                // Consumables move stock but never wait for availability nor reserve it.
+                if($kind['consumable'])continue;
                 $qty=$hasQuantities?$l['quantity']:$l['demand'];if(bccomp($qty,'0',2)>0)$needed[(int)$l['product_id']]=bcadd($needed[(int)$l['product_id']]??'0.00',$qty,2);
             }
             ksort($needed);

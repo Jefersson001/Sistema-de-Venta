@@ -16,3 +16,8 @@
 .adjustment-table [data-adjustment-lot] { min-width:120px; }
 .adjustment-table [data-adjustment-counted] { min-width:80px; max-width:120px; }
 @media(max-width:720px){.adjustment-table input,.adjustment-table select{font-size:16px;min-height:42px;}}
+/* Atributos de variantes */
+.variant-attribute-values { display:flex; flex-wrap:wrap; gap:8px 16px; margin:12px 0; padding:12px 14px; border:1px solid #E4DDF0; border-radius:10px; }
+.variant-attribute-values legend { padding:0 6px; font-weight:600; }
+.variant-value { display:inline-flex; align-items:center; gap:6px; min-height:32px; }
+.variant-attributes { display:block; }

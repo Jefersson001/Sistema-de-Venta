@@ -22,7 +22,7 @@ function renderInventoryAdjustments(): void
             'location_id'=>inventoryId($_GET['location_id']??null),'adjustment_date'=>commerceToday(),'operations'=>[]];
         if($page['view']==='form'&&$page['available']){
             $productIds=array_map('intval',array_column($page['record']['lines'],'product_id'));
-            $page['products']=$db->query("SELECT id,name,tracking_mode,expiration_enabled FROM inventory_products p WHERE product_type='goods' AND (".inventoryConcreteCondition('p').($productIds?' OR p.id IN ('.implode(',',$productIds).')':'').') ORDER BY name,id')->fetchAll();
+            $page['products']=$db->query("SELECT id,name,tracking_mode,expiration_enabled FROM inventory_products p WHERE product_type='goods' AND consumable=0 AND (".inventoryConcreteCondition('p').($productIds?' OR p.id IN ('.implode(',',$productIds).')':'').') ORDER BY name,id')->fetchAll();
             $page['lots']=$db->query('SELECT id,product_id,name,expiration_date FROM inventory_lots ORDER BY name,id')->fetchAll();
             $page['stock']=permissionHas('inventario.stock')||permissionHas('inventario.adjustments','edit')
                 ?$db->query("SELECT s.product_id,s.location_id,s.quantity FROM inventory_stock s JOIN inventory_locations l ON l.id=s.location_id WHERE l.location_type='internal'")->fetchAll():[];

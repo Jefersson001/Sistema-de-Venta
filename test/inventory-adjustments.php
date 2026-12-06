@@ -128,6 +128,11 @@ try{
     adjustReject(fn()=>applyInventoryAdjustment($db,$empty,$version($empty)),'cancelado','A cancelled adjustment was applied.');
     $same=$save([['product_id'=>(string)$plain,'counted_quantity'=>'2']]);adjustAssert(applyInventoryAdjustment($db,$same,$version($same))===0,'A matching count reported changes.');
     $q=$db->prepare("SELECT COUNT(*) FROM inventory_operations WHERE adjustment_id=?");$q->execute([$same]);adjustAssert((int)$q->fetchColumn()===0,'A matching count created operations.');
+    require_once dirname(__DIR__).'/php/direct-sales-operations.php';
+    $q=$db->query("SELECT id FROM contact_types WHERE system_key='salesperson'");$db->prepare('INSERT INTO contacts(name,type_id,warehouse_id,location_id) VALUES(?,?,?,?)')->execute(['Adjust seller QA',$q->fetchColumn(),$warehouse,$locations['A']]);$seller=(int)$db->lastInsertId();
+    $sellerStock=directDaySummary($db,$seller,trackingToday())['stock'][$plain]??null;
+    $q=$db->prepare("SELECT COALESCE(SUM(m.quantity),0) FROM inventory_stock_moves m JOIN inventory_operations o ON o.id=m.operation_id WHERE o.operation_type='adjustment' AND m.product_id=? AND m.location_id=?");$q->execute([$plain,$locations['A']]);
+    adjustAssert($sellerStock!==null&&$sellerStock['adjusted']===bcadd((string)$q->fetchColumn(),'0',2)&&$sellerStock['returned']==='0.00'&&$sellerStock['received']==='11.00','The seller day summary mixed adjustments with transfers: '.json_encode($sellerStock));
     echo "PASS: migration, validation, load stock, lots, new lots, serials, losses and gains, apply-time differences, reservations, cancellations.\n";
 
     echo "RUN HTTP pages, permissions and company isolation\n";

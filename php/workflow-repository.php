@@ -27,6 +27,11 @@ function commerceDueDate(PDO $db, ?int $term, string $date): ?string
     return $days === false ? null : $due;
 }
 
+function commerceRoundQuantity(string $value): string
+{
+    return bcadd($value, bccomp($value, '0', 6) < 0 ? '-0.005' : '0.005', 2);
+}
+
 function commerceLineProgress(PDO $db, string $kind, int $orderId): array
 {
     $isSale = $kind === 'sale'; $lineTable = $isSale ? 'sales_quotation_lines' : 'purchase_order_lines';
@@ -35,7 +40,19 @@ function commerceLineProgress(PDO $db, string $kind, int $orderId): array
     foreach ($rows as &$line) {
         $q = $db->prepare("SELECT COALESCE(SUM(CASE WHEN o.return_of_id IS NULL THEN l.quantity ELSE -l.quantity END),0) FROM inventory_operation_lines l JOIN inventory_operations o ON o.id=l.operation_id WHERE l.$column=? AND o.status='done'"); $q->execute([$line['id']]); $line['moved'] = (string)$q->fetchColumn();
         $q = $db->prepare("SELECT COALESCE(SUM(CASE WHEN i.document_type='invoice' THEN l.quantity ELSE -l.quantity END),0) FROM accounting_invoice_lines l JOIN accounting_invoices i ON i.id=l.invoice_id WHERE l.$column=? AND ((i.document_type='invoice' AND i.status!='cancel') OR (i.document_type='credit' AND i.status='posted'))"); $q->execute([$line['id']]); $line['invoiced'] = (string)$q->fetchColumn();
-        $line['pending'] = bccomp($line['quantity'], $line['moved'], 2) > 0 ? bcsub($line['quantity'], $line['moved'], 2) : '0.00';
+        // Purchase lines may use a purchase unit: quantity and price stay in that unit, stock moves in the product unit.
+        $factor = isset($line['uom_factor']) && bccomp((string)$line['uom_factor'], '0', 6) > 0 ? (string)$line['uom_factor'] : '1';
+        $line['moved_base'] = $line['moved'];
+        if (bccomp($factor, '1', 6) === 0) {
+            $line['pending'] = bccomp($line['quantity'], $line['moved'], 2) > 0 ? bcsub($line['quantity'], $line['moved'], 2) : '0.00';
+            $line['pending_base'] = $line['pending'];
+        } else {
+            // Stock quantities keep two decimals.
+            $ordered = commerceRoundQuantity(bcmul((string)$line['quantity'], $factor, 6));
+            $line['pending_base'] = bccomp($ordered, $line['moved'], 2) > 0 ? bcsub($ordered, $line['moved'], 2) : '0.00';
+            $line['moved'] = bcdiv($line['moved_base'], $factor, 3);
+            $line['pending'] = bcdiv($line['pending_base'], $factor, 3);
+        }
         $billable = $line['invoice_policy'] === 'ordered' || $line['product_type'] === 'service' ? $line['quantity'] : $line['moved'];
         $line['to_invoice'] = bccomp($billable, $line['invoiced'], 2) > 0 ? bcsub($billable, $line['invoiced'], 2) : '0.00';
     }
@@ -99,7 +116,7 @@ function validateLinkedOperationLines(PDO $db, array $operation, array $lines): 
         if (bccomp($line['quantity'],$old['demand'],2)>0) throw new InvalidArgumentException('La cantidad no puede superar la demanda pendiente del documento de origen.');
         if ($column && empty($operation['return_of_id'])) {
             $source=$progress[(int)$old[$column]]??null;
-            if (!$source || $source['product_type']!=='goods' || bccomp($line['quantity'],$source['pending'],2)>0) throw new InvalidArgumentException('La cantidad supera el pendiente de la orden o la línea histórica no tiene una relación verificable.');
+            if (!$source || $source['product_type']!=='goods' || bccomp($line['quantity'],$source['pending_base'],2)>0) throw new InvalidArgumentException('La cantidad supera el pendiente de la orden o la línea histórica no tiene una relación verificable.');
         }
         $line['sale_line_id']=$old['sale_line_id']; $line['purchase_line_id']=$old['purchase_line_id']; $line['return_line_id']=$old['return_line_id'];
     }

@@ -40,6 +40,30 @@ Operaciones → Ajustes de inventario registra conteos físicos y correcciones d
 
 Migración: `php/migrations/versioned/20261206165518_ajustes_inventario.php`. Prueba: `php test/inventory-adjustments.php` (incluye `test/inventory-adjustments-ui.js`).
 
+## Producto consumible
+
+Tipo de producto ofrece Mercancía almacenable, Consumible y Servicio. Un consumible se guarda como mercancía con la marca `consumable`: se compra, se recibe y se entrega, y sus movimientos quedan en el historial, pero Comprobar disponibilidad no exige existencias ni reserva, y la ubicación puede quedar en negativo. No admite lotes ni series, no entra en los ajustes de inventario y no genera alertas de existencia baja. Los productos existentes siguen siendo almacenables.
+
+Migración: `20261206174917_producto_consumible.php`. Prueba: `php test/consumable-products.php`.
+
+## Atributos de variantes
+
+Productos → Variantes → Atributos define características como Talla o Color con sus valores, uno por línea. «Generar variantes» elige un producto principal y los valores, y crea una variante por cada combinación que aún no existe (hasta 100 por vez), con nombre «Producto - M / Rojo» y los datos del producto principal. Repetir la generación no duplica combinaciones. Un valor usado por una variante no se puede quitar. El listado de variantes muestra sus atributos. Requiere crear (o editar) en `inventario.products`.
+
+Migración: `20261206175419_atributos_variantes.php`. Prueba: `php test/variant-attributes.php`.
+
+## Unidades de medida
+
+Configuración → Unidades de medida (`unidades.php`) mantiene el catálogo por empresa. Cada unidad tiene categoría y factor respecto de la unidad de referencia (factor 1). Se crean Unidad, Docena, Kilogramo, Gramo, Libra, Litro, Mililitro, Galón, Metro y Centímetro. Una unidad usada no puede cambiar categoría ni factor, y «Unidad» no se archiva. Permiso: `inventario.configuration`.
+
+- El producto tiene Unidad de medida (existencias, ventas y movimientos) y Unidad de compra opcional de la misma categoría. Los productos existentes quedan en «Unidad», sin cambios de comportamiento.
+- La unidad de medida no cambia cuando el producto ya tiene movimientos, compras o existencias. La unidad de compra no cambia mientras haya solicitudes en borrador con el producto.
+- Cada línea de compra congela su unidad y su factor. Cantidad, precio, precio de proveedor y factura van en la unidad de compra. La recepción convierte a la unidad del producto: 2 Docenas generan una demanda de 24 Unidades, y el costo se divide entre el factor.
+- El avance de la orden (recibido, pendiente, por facturar) se muestra en la unidad de compra. El indicador Comprado y su informe se expresan en la unidad del producto.
+- Las compras directas usan siempre la unidad del producto.
+
+Migración: `20261206180430_unidades_medida.php`. Prueba: `php test/units-of-measure.php`.
+
 La vista principal abre Productos en un listado con búsqueda y paginación. «Nuevo producto» o un registro abre un formulario separado con nombre y casillas independientes Venta y Compra. Ambas casillas comienzan desmarcadas. El formulario tiene seis pestañas, en este orden: Información general, Variantes, Ventas, Compras, Inventario y Contabilidad. Los datos se guardan en MySQL.
 
 Información general incluye precio de venta, impuesto de venta, impuesto de compra y categoría. El precio se almacena como decimal con dos posiciones, comienza en 0.00 y acepta punto o coma decimal. Las relaciones son opcionales; cada impuesto pertenece al módulo correspondiente, Ventas o Compras, y la categoría usa el catálogo de Inventario. Los catálogos de impuestos se administran en Configuración de Compras y Ventas, con solo el nombre. Compras permite configurar precios por proveedor; las demás pestañas pendientes siguen vacías. El costo de referencia se actualiza al recibir una compra y se puede configurar en Información general.

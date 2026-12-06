@@ -58,6 +58,7 @@ function companyTableLabel(string $table): string
         'accounting_currency_rates'=>'Tasas de cambio','accounting_currency_settings'=>'Configuración de monedas',
         'sales_commission_payments'=>'Pagos de comisiones','payment_proofs'=>'Comprobantes de pagos',
         'inventory_adjustments'=>'Ajustes de inventario','inventory_adjustment_lines'=>'Líneas de ajustes de inventario',
+        'inventory_uoms'=>'Unidades de medida',
     ][$table]??'Registros adicionales';
 }
 
@@ -75,7 +76,7 @@ function companyRouteTable(string $path,array $query): ?string
         'contactos/index.php','contactos/archivo.php','contactos/direcciones.php'=>'contacts','inventario/index.php','inventario/variantes.php','ventas/producto.php'=>'inventory_products',
         'ventas/index.php'=>'sales_quotations','compras/index.php','compras/orden.php'=>'purchase_orders',
         'inventario/operaciones.php'=>'inventory_operations','contabilidad/index.php','ventas/comisiones.php'=>'accounting_invoices',
-        'inventario/lotes.php'=>'inventory_lots','inventario/ajustes.php'=>'inventory_adjustments',
+        'inventario/lotes.php'=>'inventory_lots','inventario/ajustes.php'=>'inventory_adjustments','inventario/unidades.php'=>'inventory_uoms',
         'contabilidad/pagos.php'=>'accounting_payments','contabilidad/tesoreria.php'=>'accounting_treasury_documents',
         'ventas/pagos-comisiones.php'=>'sales_commission_payments',default=>null,
     };

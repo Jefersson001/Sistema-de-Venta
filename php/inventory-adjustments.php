@@ -112,7 +112,10 @@ function inventoryAdjustmentRequireProducts(PDO $db,array $lines): array
     if(!$lines)return [];
     $products=trackingLockProducts($db,$lines);
     inventoryRequireConcreteProducts($db,$lines);
-    foreach($products as $product)if($product['product_type']!=='goods')throw new InvalidArgumentException('«'.$product['name'].'» es un servicio y no tiene existencias.');
+    foreach($products as $product){
+        if($product['product_type']!=='goods')throw new InvalidArgumentException('«'.$product['name'].'» es un servicio y no tiene existencias.');
+        if($product['consumable'])throw new InvalidArgumentException('«'.$product['name'].'» es consumible y no lleva control de existencias.');
+    }
     return $products;
 }
 
@@ -177,7 +180,7 @@ function inventoryAdjustmentLoadStock(PDO $db,int $id,?int $version): int
         $q=$db->prepare('SELECT COALESCE(MAX(position)+1,0) FROM inventory_adjustment_lines WHERE adjustment_id=?');$q->execute([$id]);$position=(int)$q->fetchColumn();
         $concrete=inventoryConcreteCondition('p');
         $untracked=$db->prepare("SELECT s.product_id,NULL AS lot_id,NULL AS lot_name,s.quantity FROM inventory_stock s JOIN inventory_products p ON p.id=s.product_id
-            WHERE s.location_id=? AND s.quantity<>0 AND p.product_type='goods' AND p.tracking_mode='none' AND $concrete ORDER BY p.name,p.id");
+            WHERE s.location_id=? AND s.quantity<>0 AND p.product_type='goods' AND p.consumable=0 AND p.tracking_mode='none' AND $concrete ORDER BY p.name,p.id");
         $untracked->execute([$location]);
         $tracked=$db->prepare("SELECT s.product_id,s.lot_id,t.name AS lot_name,s.quantity FROM inventory_lot_stock s JOIN inventory_lots t ON t.id=s.lot_id JOIN inventory_products p ON p.id=s.product_id
             WHERE s.location_id=? AND s.quantity>0 AND p.product_type='goods' AND p.tracking_mode<>'none' AND $concrete ORDER BY p.name,p.id,t.name");

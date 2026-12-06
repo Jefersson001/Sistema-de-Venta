@@ -39,7 +39,7 @@ function renderInventoryProducts(bool $variantCreation=false): void
             if($parentValue!==null&&$parentValue!==''&&!$parentId)throw new InvalidArgumentException('Selecciona un producto principal válido.');
             if($parentId){
                 $parent=inventoryProductParent($db,$parentId);
-                $page['record']=array_intersect_key($parent,array_flip(['name','sale_enabled','purchase_enabled','sale_price','category_id','purchase_tax_id','sale_tax_id','product_type','invoice_policy','cost_price','currency_code','commission_type','commission_value','color','weight_kg','width_cm','height_cm','depth_cm','tracking_mode','expiration_enabled','expiration_days','alert_days','removal_days','best_before_days']));
+                $page['record']=array_intersect_key($parent,array_flip(['name','sale_enabled','purchase_enabled','sale_price','category_id','purchase_tax_id','sale_tax_id','product_type','consumable','invoice_policy','cost_price','currency_code','commission_type','commission_value','uom_id','purchase_uom_id','color','weight_kg','width_cm','height_cm','depth_cm','tracking_mode','expiration_enabled','expiration_days','alert_days','removal_days','best_before_days']));
                 $page['record']['parent_product_id']=$parentId;
             }
         }
@@ -52,7 +52,7 @@ function renderInventoryProducts(bool $variantCreation=false): void
             $page['errors'][] = 'El producto solicitado no existe.';
         }
         if ($id) {
-            $statement = $db->prepare('SELECT id, name, sale_enabled, purchase_enabled, sale_price, category_id, purchase_tax_id, sale_tax_id, product_type, invoice_policy, cost_price, currency_code, commission_type, commission_value,parent_product_id,barcode,color,weight_kg,width_cm,height_cm,depth_cm,tracking_mode,expiration_enabled,expiration_days,alert_days,removal_days,best_before_days FROM inventory_products WHERE id = ?');
+            $statement = $db->prepare('SELECT id, name, sale_enabled, purchase_enabled, sale_price, category_id, purchase_tax_id, sale_tax_id, product_type, consumable, invoice_policy, cost_price, currency_code, commission_type, commission_value,parent_product_id,uom_id,purchase_uom_id,barcode,color,weight_kg,width_cm,height_cm,depth_cm,tracking_mode,expiration_enabled,expiration_days,alert_days,removal_days,best_before_days FROM inventory_products WHERE id = ?');
             $statement->execute([$id]);
             $page['record'] = $statement->fetch() ?: [];
             if (! $page['record']) {
@@ -76,6 +76,8 @@ function renderInventoryProducts(bool $variantCreation=false): void
             $page['productStock'] = $id && permissionHas('inventario.stock') ? loadInventoryProductStock($db, $id) : ['total' => null, 'reserved'=>null,'available'=>null,'locations' => []];
             $page['productIndicators'] = $id ? loadInventoryProductIndicators($db, $id) : ['incoming' => '0', 'outgoing' => '0', 'sold' => '0.00', 'purchased' => '0.00'];
             $page['storage'] = loadStorageRelations($db);
+            require_once __DIR__.'/inventory-uom.php';
+            $page['uoms'] = array_values(array_filter(loadInventoryUoms($db), static fn($u)=>$u['active']||in_array((int)$u['id'],[(int)($page['record']['uom_id']??0),(int)($page['record']['purchase_uom_id']??0)],true)));
             $page['suppliers']=$db->query("SELECT c.id,c.name FROM contacts c JOIN contact_types t ON t.id=c.type_id WHERE t.system_key='supplier' AND c.active=1 ORDER BY c.name")->fetchAll();
             $prices=$db->prepare('SELECT * FROM product_supplier_prices WHERE product_id=? ORDER BY id');$prices->execute([$id??($variantCreation?($page['record']['parent_product_id']??null):null)]);$page['supplierPrices']=$prices->fetchAll();
             $page['productRevision']=$id?($_SERVER['REQUEST_METHOD']==='POST'?(is_string($_POST['product_revision']??null)?$_POST['product_revision']:''):inventoryProductRevision($page['record'],$page['supplierPrices'])):null;

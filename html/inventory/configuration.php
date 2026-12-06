@@ -20,12 +20,12 @@ $definition = $section !== null ? $definitions[$section] : null;
     <?php if ($page['view'] === 'home'): ?>
         <?php foreach (['Productos' => ['categories'], 'Gestión de almacenes' => ['warehouses', 'locations']] as $group => $keys): ?>
             <h2 class="catalog-group-title"><?= $group ?></h2>
-            <div class="catalog-options"><?php foreach ($keys as $key): ?><a class="catalog-option" href="configuracion.php?section=<?= $key ?>"><strong><?= $definitions[$key]['short'] ?></strong><span><?= count($page[$key]) ?> registros <span aria-hidden="true">→</span></span></a><?php endforeach; ?></div>
+            <div class="catalog-options"><?php foreach ($keys as $key): ?><a class="catalog-option" href="configuracion.php?section=<?= $key ?>"><strong><?= $definitions[$key]['short'] ?></strong><span><?= count($page[$key]) ?> registros <span aria-hidden="true">→</span></span></a><?php endforeach; ?><?php if ($group === 'Productos'): ?><a class="catalog-option" href="unidades.php"><strong>Unidades de medida</strong><span>Conversiones de compra <span aria-hidden="true">→</span></span></a><?php endif; ?></div>
         <?php endforeach; ?>
     <?php else: ?>
         <div class="contact-config-layout">
             <nav class="contact-config-nav" aria-label="Configuración de inventario">
-                <strong>Productos</strong><a href="configuracion.php?section=categories" <?= $section === 'categories' ? 'aria-current="page"' : '' ?>>Categorías</a>
+                <strong>Productos</strong><a href="configuracion.php?section=categories" <?= $section === 'categories' ? 'aria-current="page"' : '' ?>>Categorías</a><a href="unidades.php">Unidades de medida</a>
                 <strong>Gestión de almacenes</strong>
                 <?php foreach (['warehouses', 'locations'] as $key): ?><a href="configuracion.php?section=<?= $key ?>" <?= $section === $key ? 'aria-current="page"' : '' ?>><?= $definitions[$key]['short'] ?></a><?php endforeach; ?>
             </nav>
