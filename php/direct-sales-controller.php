@@ -51,7 +51,7 @@ function renderDirectSales(bool $requests=false,bool $warehouseStock=false): voi
         $q->execute([companyActiveId()]);$page['sellers']=$q->fetchAll();
         $seller=accessId($page['input']['seller_id']??$_GET['seller_id']??null)?:permissionContact();
         if($seller){try{$page['seller']=directSeller($db,(string)$seller,$resource,'create');}catch(InvalidArgumentException $e){$page['errors'][]=$e->getMessage();}}
-        if($page['seller'])$page['products']=directProducts($db,(int)$page['seller']['location_id'],$requests);
+        if($page['seller']){$page['products']=directProducts($db,(int)$page['seller']['location_id'],$requests);$page['barcodes']=directBarcodeNames($db);}
         }
         if(!$requests&&!$warehouseStock){
             $q=$db->prepare("SELECT c.id,c.name,c.phone FROM contacts c JOIN contact_types t ON t.id=c.type_id WHERE c.company_id=? AND c.active=1 AND t.system_key='client' AND ".permissionWhere('contactos.contacts','c')." ORDER BY c.name");

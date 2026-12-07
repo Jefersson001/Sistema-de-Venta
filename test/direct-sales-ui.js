@@ -33,6 +33,51 @@ const {spawn}=require('node:child_process');
         assert.equal(await ev('document.querySelectorAll(".direct-product").length'),1,'Search must include products outside the current page.');
         assert.match(await ev('document.querySelector(".direct-product h3").textContent'),/catalog 100/);
         await ev('document.querySelector("[data-direct-search]").value="";document.querySelector("[data-direct-search]").dispatchEvent(new Event("input",{bubbles:true}));scrollTo(0,0)');
+        if(process.env.NEXO_DIRECT_SCAN_PRODUCT){
+            // A barcode scanner types fast and ends with Enter.
+            const scan=async code=>{for(const ch of code)await call('Input.dispatchKeyEvent',{type:'keyDown',key:ch,text:ch,unmodifiedText:ch});await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r'});};
+            const scanStatus=()=>ev('document.querySelector("[data-direct-scan]").textContent');
+            const scanLine='.direct-cart-line[data-product-id="'+process.env.NEXO_DIRECT_SCAN_PRODUCT+'"]',scanInput=JSON.stringify(scanLine+' input'),scanRemove=JSON.stringify(scanLine+' .direct-remove');
+            await ev('document.activeElement?.blur()');
+            await scan('7590000000017');
+            assert.match(await scanStatus(),/^Agregado: .*catalog 001/,'A scanned code did not add its product.');
+            assert.equal(await ev('document.querySelector('+scanInput+').value'),'1.00','The first scan did not add one unit.');
+            await scan('7590000000017');
+            assert.equal(await ev('document.querySelector('+scanInput+').value'),'2.00','A repeated scan did not add another unit.');
+            await scan('7590000000017');
+            assert.match(await scanStatus(),/supera lo disponible/,'A scan above the available stock was not explained.');
+            await ev('document.querySelector('+scanInput+').focus()');
+            await scan('7590000000017');
+            assert.equal(await ev('document.querySelector('+scanInput+').value'),'2.00','A scan into the quantity field changed the quantity.');
+            await ev('document.activeElement?.blur()');
+            await scan('7590000000024');
+            assert.match(await scanStatus(),/sin existencias/,'A product without stock was reported as unknown.');
+            await scan('1234567890');
+            assert.match(await scanStatus(),/no está registrado/,'An unknown code was not reported.');
+            await ev('const s=document.querySelector("[data-direct-search]");s.focus();s.value="7590000000017";s.dispatchEvent(new Event("input",{bubbles:true}))');
+            assert.equal(await ev('document.querySelectorAll(".direct-product").length'),1,'Searching by code does not find the product.');
+            await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r'});
+            assert.equal(await ev('document.querySelector("[data-direct-search]").value'),'','A code typed in the search box was not consumed.');
+            assert.match(await scanStatus(),/supera lo disponible/,'A typed code did not go through the cart rules.');
+            await ev('document.querySelector('+scanRemove+').click();document.activeElement?.blur();scrollTo(0,0)');
+            // Phone camera: a fake camera stream and a fake browser barcode reader that "sees" queued codes.
+            await ev(`(()=>{window.__qaCodes=[];window.BarcodeDetector=class{static async getSupportedFormats(){return ['ean_13','upc_a','qr_code'];}async detect(){return window.__qaCodes.length?[{rawValue:window.__qaCodes.shift()}]:[];}};
+                navigator.mediaDevices.getUserMedia=async()=>{const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');setInterval(()=>{g.fillStyle='#'+Math.floor(Math.random()*4095).toString(16).padStart(3,'0');g.fillRect(0,0,16,16);},50);return window.__qaStream=c.captureStream(10);};})()`);
+            assert.equal(await ev('document.querySelector("[data-direct-camera]").hidden'),false,'The camera button is hidden.');
+            await ev('document.querySelector("[data-direct-camera]").click()');
+            await until('document.querySelector("[data-direct-camera-dialog]").open&&!!document.querySelector("[data-direct-camera-video]").srcObject');
+            await ev('window.__qaCodes.push("759000000001".padEnd(13,"7"))');
+            await until('/^Agregado: .*catalog 001/.test(document.querySelector("[data-direct-camera-status]").textContent)');
+            assert.equal(await ev('document.querySelector('+scanInput+').value'),'1.00','The camera scan did not add one unit.');
+            await ev('window.__qaCodes.push("7590000000017")');await new Promise(r=>setTimeout(r,600));
+            assert.equal(await ev('document.querySelector('+scanInput+').value'),'1.00','The same code still in view was counted twice.');
+            await ev('window.__qaCodes.push("1234567890")');
+            await until('/no está registrado/.test(document.querySelector("[data-direct-camera-status]").textContent)');
+            await ev('document.querySelector("[data-direct-camera-close]").click()');
+            assert.equal(await ev('document.querySelector("[data-direct-camera-dialog]").open'),false,'The camera window did not close.');
+            assert.equal(await ev('window.__qaStream.getTracks().every(t=>t.readyState==="ended")'),true,'Closing the window did not turn the camera off.');
+            await ev('document.querySelector('+scanRemove+').click();document.activeElement?.blur();scrollTo(0,0)');
+        }
         const product=process.env.NEXO_DIRECT_PRODUCT,customer=process.env.NEXO_DIRECT_CUSTOMER;
         const addSelector=JSON.stringify('[data-product-id="'+product+'"] .direct-add');
         // Reproduce a restored cart whose key already belongs to a previous sale.
