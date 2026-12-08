@@ -67,8 +67,10 @@ Migración: `20261206180430_unidades_medida.php`. Prueba: `php test/units-of-mea
 ## Códigos de barras y etiquetas
 
 - El código de barras se guarda en Características (único por empresa). Puede escanearse el código del empaque dentro del campo.
-- «Generar código y guardar» (ficha) y Productos → Etiquetas y códigos asignan un código interno EAN-13 con prefijo 20 (rango GS1 de uso interno) a mercancías sin código. Nunca cambian un código existente ni se asignan a servicios o plantillas.
-- Etiquetas y códigos: cantidad por producto, formato térmico 50 × 25 mm u hoja A4 de 24 etiquetas (70 × 37 mm) y precio con impuesto opcional. La vista de impresión dibuja el código en SVG sin servicios externos: EAN-13/EAN-8 (UPC-A como EAN-13) y Code 128 para otros códigos. Hasta 1000 etiquetas por vez. Imprimir a escala 100 % y sin márgenes.
+- Código interno: EAN-13 con prefijo 20 (rango GS1 de uso interno) para mercancías sin código. Nunca cambia un código existente ni se asigna a servicios o plantillas.
+- Ficha del producto: «Generar código y guardar» junto al campo y «⚙ Opciones → Imprimir código de barras».
+- Listado de productos o variantes: marca productos y usa «⚙ Opciones → Imprimir etiquetas» (solo imprime los que tienen código y avisa de los demás) o «⚙ Opciones → Generar códigos de barras» (confirma y asigna código solo a los que no tienen). Una plantilla marcada cuenta como sus variantes.
+- Vista de impresión (`etiquetas.php?ids[]=…`): formato térmico 50 × 25 mm u hoja A4 de 24 etiquetas (70 × 37 mm), copias por producto y precio con impuesto opcional. El código se dibuja en SVG sin servicios externos: EAN-13/EAN-8 (UPC-A como EAN-13) y Code 128 para otros códigos. Hasta 1000 etiquetas por vez. Imprimir a escala 100 % y sin márgenes.
 - Ventas directas lee estos códigos con lector USB/Bluetooth o con la cámara (Chrome en Android).
 - Ver y imprimir requiere consultar `inventario.products`; generar códigos requiere editar.
 

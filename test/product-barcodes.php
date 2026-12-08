@@ -46,25 +46,37 @@ try{
     barcodeAssert($status===303&&preg_match('/^20\d{11}$/',(string)$code($fresh))===1,'Generating a code from the product form failed ('.$status.').');
     barcodeAssert(str_contains((string)$location,'index.php?id='.$fresh),'Generating a code left the product form: '.$location);
     [, $form]=authTestRequest($s,'/modules/inventario/index.php?id='.$fresh,$cookie);
-    barcodeAssert(!str_contains($form,'data-generate-barcode')&&str_contains($form,'etiquetas.php?product_id='.$fresh),'A product with a code still offers generating, or does not link its labels.');
-    // «Imprimir etiquetas» from the product form marks that product, even outside the first 200 or the search.
-    [$status,$html]=authTestRequest($s,'/modules/inventario/etiquetas.php?product_id='.$fresh.'&q=zzz-no-match',$cookie);
-    barcodeAssert($status===200&&str_contains($html,'name="qty['.$fresh.']"')&&preg_match('/name="qty\['.$fresh.'\]"[^>]*value="1"/',$html)===1,'Opening labels from a product failed ('.$status.'): '.mb_substr(strip_tags($html),0,300));
-    // Labels page, generation and print view.
+    barcodeAssert(!str_contains($form,'data-generate-barcode')&&str_contains($form,'Imprimir código de barras')&&str_contains($form,'etiquetas.php?ids%5B0%5D='.$fresh),'A product with a code still offers generating, or its gear menu does not print its barcode.');
+    // Product list: selection and the two gear actions.
+    [$status,$list]=authTestRequest($s,'/modules/inventario/index.php?q=Barcode',$cookie);
+    barcodeAssert($status===200&&str_contains($list,'data-record-select')&&substr_count($list,'data-record-selection=')===2&&str_contains($list,'Imprimir etiquetas')&&str_contains($list,'Generar códigos de barras'),'The product list does not offer selecting products with label actions.');
+    // A template counts as its variants.
+    $template=$save(['name'=>'Barcode template QA']);$variant=$save(['name'=>'Barcode template QA / Red']);
+    $db->prepare('UPDATE inventory_products SET parent_product_id=? WHERE id=?')->execute([$template,$variant]);
+    // «Generar códigos de barras»: confirmation, then only products without a code.
     $db->prepare("UPDATE inventory_products SET barcode=NULL WHERE id=?")->execute([$second]);
-    [$status,$html]=authTestRequest($s,'/modules/inventario/etiquetas.php?q=Barcode',$cookie);
-    barcodeAssert($status===200&&str_contains($html,'Barcode factory QA')&&str_contains($html,'Sin código')&&!str_contains($html,'Barcode service QA'),'The labels page does not list goods with their code state ('.$status.').');
-    [$status,,$location]=authTestRequest($s,'/modules/inventario/etiquetas.php',$cookie,['csrf'=>authTestToken($html),'action'=>'generate_barcodes','scope'=>'selected','qty'=>[$second=>'2'],'q'=>'Barcode','format'=>'a4']);
-    barcodeAssert($status===303&&$code($second)!==null&&str_contains((string)$location,'format=a4'),'Generating from the labels page failed or lost the selection.');
-    [$status]=authTestRequest($s,'/modules/inventario/etiquetas.php',$cookie,['csrf'=>'bad','action'=>'generate_barcodes','scope'=>'all']);
-    barcodeAssert($status===403,'Generating codes without a valid form token was accepted.');
-    $query=http_build_query(['print'=>'1','format'=>'thermal','price'=>'1','qty'=>[$factory=>'2',$second=>'1',$service=>'1']]);
+    $source='/project/modules/inventario/index.php?q=Barcode';
+    $selection=['ids'=>[$second,$factory,$service,$template],'source'=>$source];
+    [$status,$confirm]=authTestRequest($s,'/modules/inventario/etiquetas.php?'.http_build_query(['action'=>'generate']+$selection),$cookie);
+    barcodeAssert($status===200&&str_contains($confirm,'Generar 2 códigos')&&str_contains($confirm,'Barcode second QA')&&str_contains($confirm,'Barcode template QA / Red')&&str_contains($confirm,'1 producto ya tiene código')&&str_contains($confirm,'1 servicio se omite'),'The generation confirmation is wrong ('.$status.'): '.mb_substr(strip_tags($confirm),0,400));
+    barcodeAssert($code($second)===null,'Opening the confirmation already generated codes.');
+    [$status]=authTestRequest($s,'/modules/inventario/etiquetas.php',$cookie,['csrf'=>'bad','action'=>'generate_barcodes']+$selection);
+    barcodeAssert($status===403&&$code($second)===null,'Generating codes without a valid form token was accepted.');
+    [$status,,$location]=authTestRequest($s,'/modules/inventario/etiquetas.php',$cookie,['csrf'=>authTestToken($confirm),'action'=>'generate_barcodes']+$selection);
+    barcodeAssert($status===303&&$code($second)!==null&&$code($variant)!==null&&$code($template)===null&&$code($factory)==='5901234123457'&&$code($service)===null,'Generating from the selection failed or touched products with a code ('.$status.').');
+    barcodeAssert(str_ends_with((string)$location,'index.php?q=Barcode'),'Generating codes did not return to the list: '.$location);
+    [, $list]=authTestRequest($s,'/modules/inventario/index.php?q=Barcode',$cookie);
+    barcodeAssert(str_contains($list,'Se generaron 2 códigos'),'The list does not report the generated codes.');
+    // «Imprimir etiquetas»: only products with a code, the rest reported.
+    $query=http_build_query(['ids'=>[$factory,$second,$service],'format'=>'thermal','price'=>'1','copies'=>'2','source'=>$source]);
     [$status,$print]=authTestRequest($s,'/modules/inventario/etiquetas.php?'.$query,$cookie);
-    barcodeAssert($status===200&&substr_count($print,'<article class="label">')===3&&str_contains($print,'5901234123457')&&str_contains($print,'10.00 USD')&&str_contains($print,'size:50mm 25mm'),'The thermal print view is wrong.');
-    barcodeAssert(str_contains($print,'Sin código, no se imprimen')&&str_contains($print,'Barcode service QA'),'Products without a code are not reported in the print view.');
-    [$status,$print]=authTestRequest($s,'/modules/inventario/etiquetas.php?'.http_build_query(['print'=>'1','format'=>'a4','qty'=>[$factory=>'1']]),$cookie);
-    barcodeAssert($status===200&&str_contains($print,'labels-a4')&&!str_contains($print,'label-price'),'The A4 print view ignores the format or the hidden price.');
-    [$status]=authTestRequest($s,'/modules/inventario/etiquetas.php?'.http_build_query(['print'=>'1','qty'=>[$factory=>'1001']]),$cookie);
-    barcodeAssert($status===422,'More than 1000 labels were accepted.');
-    echo "PASS: product barcodes: EAN-13/EAN-8/UPC-A and Code 128 drawings, internal codes with prefix 20, no changes to factory codes or services, product form generation, labels page, CSRF, thermal and A4 print views, missing codes and label limit.\n";
+    barcodeAssert($status===200&&substr_count($print,'<article class="label">')===4&&str_contains($print,'5901234123457')&&str_contains($print,'10.00 USD')&&str_contains($print,'size:50mm 25mm'),'The thermal print view is wrong.');
+    barcodeAssert(str_contains($print,'Sin código de barras, no se imprimen: Barcode service QA')&&str_contains($print,'href="index.php?q=Barcode"'),'Products without a code are not reported, or «Volver» loses the list.');
+    [$status,$print]=authTestRequest($s,'/modules/inventario/etiquetas.php?'.http_build_query(['ids'=>[$factory],'format'=>'a4']),$cookie);
+    barcodeAssert($status===200&&substr_count($print,'<article class="label">')===1&&str_contains($print,'labels-a4')&&!str_contains($print,'label-price'),'The A4 print view ignores the format or the hidden price.');
+    [$status]=authTestRequest($s,'/modules/inventario/etiquetas.php?'.http_build_query(['ids'=>[$factory],'copies'=>'101']),$cookie);
+    barcodeAssert($status===422,'More than 100 copies were accepted.');
+    [$status,,$location]=authTestRequest($s,'/modules/inventario/etiquetas.php?source='.rawurlencode('https://evil.example/x'),$cookie);
+    barcodeAssert($status===303&&str_ends_with((string)$location,'/modules/inventario/index.php'),'Opening labels without a selection does not return to the product list: '.$location);
+    echo "PASS: product barcodes: EAN-13/EAN-8/UPC-A and Code 128 drawings, internal codes with prefix 20, no changes to factory codes or services, product form and list gear actions, generation confirmation, CSRF, templates as variants, thermal and A4 print views, missing codes and copies limit.\n";
 }finally{if($cookie&&is_file($cookie))unlink($cookie);stopAuthTestServer($s);}

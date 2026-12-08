@@ -23,8 +23,4 @@
 .variant-attributes { display:block; }
 /* Etiquetas y códigos de barras */
 .product-barcode-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px;}
-.labels-search{display:flex;gap:8px;margin:0 0 14px;}.labels-search label{flex:1;min-width:0;}.labels-search input{width:100%;}
-.labels-options{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;margin-bottom:8px;}.labels-options label:not(.contact-check){display:grid;gap:4px;}
-.labels-qty{width:84px;}.labels-missing{color:#9e3047;font-size:13px;}
-.labels-generate{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:14px;}.labels-generate .section-subtitle{flex-basis:100%;margin:0;}
-@media(max-width:720px){.labels-options [data-labels-print]{width:100%;}.labels-qty{width:70px;}}
+.labels-generate{max-width:720px;}.labels-generate h1{margin-top:0;}.labels-generate-list{margin:0 0 12px;padding-left:20px;}.labels-generate-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;}

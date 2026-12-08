@@ -1,4 +1,4 @@
-<?php $format=$page['format'];$showPrice=$page['showPrice'];$css=dirname(__DIR__,2).'/css/product-labels.css'; ?>
+<?php $format=$page['format'];$showPrice=$page['showPrice'];$css=dirname(__DIR__,2).'/css/product-labels.css';$count=count($page['labels']); ?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -10,9 +10,16 @@
 </head>
 <body class="labels-print labels-<?= $format ?>">
     <header class="labels-toolbar">
-        <div><strong><?= count($page['labels']) ?> <?= count($page['labels'])===1?'etiqueta':'etiquetas' ?></strong> · <?= inventoryEscape(INVENTORY_LABEL_FORMATS[$format]) ?></div>
-        <div class="labels-toolbar-actions"><button type="button" onclick="window.print()" <?= $page['labels']?'':'disabled' ?>>Imprimir</button><a href="etiquetas.php">Volver</a></div>
-        <?php if($page['missing']): ?><p class="labels-warning">Sin código, no se imprimen: <?= inventoryEscape(implode(', ',$page['missing'])) ?>. Genera su código desde Etiquetas.</p><?php endif; ?>
+        <form class="labels-toolbar-options" method="get" action="etiquetas.php" data-labels-options>
+            <?php foreach($page['ids'] as $id): ?><input type="hidden" name="ids[]" value="<?= (int)$id ?>"><?php endforeach; ?>
+            <input type="hidden" name="source" value="<?= inventoryEscape($page['return']) ?>">
+            <label>Formato <select name="format"><?php foreach(INVENTORY_LABEL_FORMATS as $key=>$label): ?><option value="<?= $key ?>" <?= $format===$key?'selected':'' ?>><?= inventoryEscape($label) ?></option><?php endforeach; ?></select></label>
+            <label>Copias de cada una <input type="number" name="copies" min="1" max="<?= INVENTORY_LABEL_COPIES ?>" value="<?= (int)$page['copies'] ?>"></label>
+            <label class="labels-check"><input type="checkbox" name="price" value="1" <?= $showPrice?'checked':'' ?>> Precio</label>
+            <button type="submit" class="labels-secondary" data-labels-apply>Aplicar</button>
+        </form>
+        <div class="labels-toolbar-actions"><strong><?= $count ?> <?= $count===1?'etiqueta':'etiquetas' ?></strong><button type="button" data-labels-print <?= $count?'':'disabled' ?>>Imprimir</button><a href="<?= inventoryEscape($page['return']) ?>">Volver</a></div>
+        <?php if($page['missing']): ?><p class="labels-warning">Sin código de barras, no se imprimen: <?= inventoryEscape(implode(', ',$page['missing'])) ?>. Usa «Generar códigos de barras» en ⚙ Opciones.</p><?php endif; ?>
         <p class="labels-hint">En la ventana de impresión elige escala 100 % (tamaño real) y sin márgenes<?= $format==='thermal'?', con el papel de 50 × 25 mm de tu impresora térmica':'' ?>.</p>
     </header>
     <main class="labels-sheet">
@@ -22,7 +29,12 @@
             <p class="label-code"><?= inventoryEscape($label['barcode']) ?></p>
             <?php if($showPrice): ?><p class="label-price"><?= inventoryEscape($label['price'].' '.$label['currency_code']) ?></p><?php endif; ?>
         </article><?php endforeach; ?>
-        <?php if(!$page['labels']): ?><p class="labels-empty">No hay etiquetas para imprimir. Vuelve, indica cantidades y comprueba que los productos tengan código.</p><?php endif; ?>
+        <?php if(!$count): ?><p class="labels-empty">Ningún producto seleccionado tiene código de barras.</p><?php endif; ?>
     </main>
+    <script>
+        document.querySelector('[data-labels-print]').addEventListener('click',()=>window.print());
+        const options=document.querySelector('[data-labels-options]');
+        options.addEventListener('change',event=>{if(event.target.name!=='copies')options.requestSubmit();});
+    </script>
 </body>
 </html>

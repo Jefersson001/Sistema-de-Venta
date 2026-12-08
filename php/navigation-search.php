@@ -17,7 +17,6 @@ function navigationSearchCatalog(): array
     foreach(['countries'=>'Países','states'=>'Estados','municipalities'=>'Municipios','cities'=>'Ciudades','types'=>'Tipos de contacto','document_types'=>'Tipos de documento'] as $section=>$label)$add('contactos',['Configuración',$label],'configuracion.php?section='.$section);
     $add('inventario',['Productos'],'index.php','artículos mercancía servicios catálogo');
     $add('inventario',['Productos','Variantes del producto'],'variantes.php','colores tallas');
-    $add('inventario',['Productos','Etiquetas y códigos'],'etiquetas.php','código de barras etiquetas imprimir generar ean escáner');
     $add('inventario',['Configuración','Unidades de medida'],'unidades.php','unidad medida kilogramo gramo litro docena caja conversión compra');
     $add('inventario',['Productos','Atributos de variantes'],'variantes.php?attributes=1','talla color material valores combinaciones generar variantes');
     $add('inventario',['Productos','Lotes y números de serie'],'lotes.php','series seriales vencimientos caducidad trazabilidad');
