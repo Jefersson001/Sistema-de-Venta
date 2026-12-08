@@ -4,6 +4,7 @@ $editing = isset($record['id']);
 $selectedType = contactCatalogRecord($page['catalogs']['types'], contactId($record['type_id'] ?? null));
 $isClient = ($selectedType['system_key'] ?? null) === 'client';
 $isSeller = ($selectedType['system_key'] ?? null) === 'salesperson';
+$isWaiter = ($selectedType['system_key'] ?? null) === 'waiter';
 $isExternalPartner = in_array($selectedType['system_key'] ?? '', ['client', 'supplier'], true);
 ?>
 <section aria-labelledby="contact-title">
@@ -93,8 +94,9 @@ $isExternalPartner = in_array($selectedType['system_key'] ?? '', ['client', 'sup
                         <small>Selecciona un contacto de tipo Vendedor.</small>
                     </label>
                 </div>
-                <p class="section-subtitle" data-salesperson-help <?= $isClient ? 'hidden' : '' ?>>La asignación de vendedor está disponible para contactos de tipo Cliente.</p>
-                <?php if (! $page['salespeople']): ?><p class="section-subtitle">Para asignar un vendedor, crea primero un contacto de tipo Vendedor.</p><?php endif; ?>
+                <p class="section-subtitle" data-waiter-help <?= ! $isWaiter ? 'hidden' : '' ?>>Este mesero se elige al atender una mesa en Restaurante. Al cobrar, la venta y la factura quedan a su nombre. Para que vea sus mesas en su propio equipo, enlázalo a su usuario en Ajustes → Usuarios → Contacto.</p>
+                <p class="section-subtitle" data-salesperson-help <?= $isClient || $isWaiter ? 'hidden' : '' ?>>La asignación de vendedor está disponible para contactos de tipo Cliente.</p>
+                <?php if (! $page['salespeople']): ?><p class="section-subtitle" data-no-salesperson-help <?= $isWaiter ? 'hidden' : '' ?>>Para asignar un vendedor, crea primero un contacto de tipo Vendedor.</p><?php endif; ?>
             </section>
             <section class="notebook-page" id="page-accounting" data-notebook-page aria-labelledby="tab-accounting">
                 <h2 class="notebook-page-title">Contabilidad</h2>

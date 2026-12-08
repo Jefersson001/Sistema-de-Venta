@@ -28,7 +28,11 @@ function permissionWhere(string $resource,string $alias,string $action='read'): 
 }
 function permissionAssignedWhere(string $resource,string $alias,int $contact): string
 {
-    if($resource==='restaurante.accounts')return $alias.'.waiter_id='.(int)permissionUser()['id'];
+    if($resource==='restaurante.accounts'){
+        // Own tables: opened by the user, or assigned to the user's «Mesero» contact.
+        $own=permissionRuntime()?permissionContacts():[];
+        return '('.$alias.'.waiter_id='.(int)permissionUser()['id'].($own?' OR '.$alias.'.waiter_contact_id IN ('.implode(',',array_map('intval',$own)).')':'').')';
+    }
     $ids=permissionRuntime()?permissionContacts():array_filter([$contact]);
     if(!$ids)return '1=0';$list=implode(',',$ids);
     return match($resource) {
@@ -144,7 +148,7 @@ function permissionAction(string $resource,mixed $action,?int $id): ?string
     if($resource==='compra_directa.purchases'){if($action==='direct_purchase')return 'create';if($action==='direct_purchase_payment')return 'register_payment';if($action==='direct_purchase_return')return 'return';}
     if(!is_string($action))return null;
     if(str_ends_with($resource,'.configuration'))return 'configure';
-    if(in_array($action,['move_account','attach_table','detach_table','change_table_service'],true))return 'edit';
+    if(in_array($action,['move_account','attach_table','detach_table','change_table_service','change_waiter'],true))return 'edit';
     if($action==='close_empty_account')return 'cancel';
     if(in_array($action,['pos_add','pos_quantity','pos_remove','pos_note'],true))return 'edit';
     if($action==='pos_checkout')return 'confirm';

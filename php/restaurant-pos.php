@@ -110,7 +110,7 @@ function restaurantCheckout(PDO $db,int $id,array $input): int
             $snapshot=invoiceExchangeSnapshot($db,['currency_primary_code'=>$header['primary_code'],'currency_alternate_code'=>$header['alternate_code']],$date);
             if(!$snapshot['exchange_rate'])throw new InvalidArgumentException('Registra la tasa vigente antes de facturar, como requiere la facturación actual.');
             $data=['customer_id'=>$customer,'invoice_address'=>salesAddress($contact),'delivery_address'=>salesAddress($contact),
-                'order_date'=>$date,'payment_term_id'=>null,'salesperson_id'=>null,'warehouse_id'=>$origin['warehouse_id'],'location_id'=>$location,'storage_label'=>'',
+                'order_date'=>$date,'payment_term_id'=>null,'salesperson_id'=>$account['waiter_contact_id']?(int)$account['waiter_contact_id']:null,'warehouse_id'=>$origin['warehouse_id'],'location_id'=>$location,'storage_label'=>'',
                 'order_type'=>'invoice','base_amount'=>$cart['base'],'tax_amount'=>$cart['tax'],'total_amount'=>$cart['total'],
                 'currency_code'=>$header['currency_code'],'currency_primary_code'=>$header['primary_code'],'currency_alternate_code'=>$header['alternate_code'],'exchange_rate'=>$snapshot['exchange_rate']];
             $lines=[];foreach($cart['items'] as $item){$line=[];foreach(['product_id','product_name','quantity','unit_price','unit_cost','tax_id','tax_name','tax_rate','tax_amount','base_amount','total_amount','product_type'] as $key)$line[$key]=$item[$key];$line['invoice_policy']='ordered';$lines[]=$line;}

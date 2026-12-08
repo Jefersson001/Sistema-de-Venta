@@ -11,12 +11,15 @@ function restaurantRows(PDO $db,string $sql,array $parameters=[]): array
 function restaurantMapRows(PDO $db): array
 {
     $rows=restaurantRows($db,"SELECT t.*, ar.name AS area_name, ar.sort_order, x.table_id AS occupied,
-        a.id AS account_id,a.name AS account_name,a.opened_at,u.name AS waiter_name
+        a.id AS account_id,a.name AS account_name,a.opened_at,a.waiter_id,a.waiter_contact_id,COALESCE(wc.name,u.name) AS waiter_name
         FROM restaurant_tables t JOIN restaurant_areas ar ON ar.id=t.area_id
         LEFT JOIN restaurant_active_tables x ON x.table_id=t.id
         LEFT JOIN restaurant_accounts a ON a.id=x.account_id AND ".permissionWhere('restaurante.accounts','a')."
-        LEFT JOIN auth_users u ON u.id=a.waiter_id
+        LEFT JOIN auth_users u ON u.id=a.waiter_id LEFT JOIN contacts wc ON wc.id=a.waiter_contact_id
         WHERE t.company_id=? AND t.active=1 AND ar.active=1 ORDER BY ar.sort_order,ar.name,t.position_y,t.position_x,t.name",[companyActiveId()]);
+    // «Mis mesas»: opened by the user or assigned to the user's «Mesero» contact.
+    $user=permissionRuntime()?(int)permissionUser()['id']:0;$contacts=permissionRuntime()?permissionContacts():[];
+    foreach($rows as &$row)$row['mine']=$row['account_id']&&((int)$row['waiter_id']===$user||in_array((int)$row['waiter_contact_id'],$contacts,true));unset($row);
     if($db->query("SHOW TABLES LIKE 'restaurant_account_carts'")->fetch())foreach($rows as &$row)if($row['account_id']){
         $cart=restaurantCart($db,(int)$row['account_id']);$row['consumption_total']=$cart['total'].' '.$cart['currency'];
     }unset($row);
@@ -31,6 +34,13 @@ function restaurantLoadCatalog(PDO $db,array &$page): void
     $page['productCategories']=array_values(array_filter($page['productCategories'],static fn($category)=>in_array((int)$category['id'],$page['restaurantCategoryIds'],true)));
     $page['products']=array_values(array_filter($page['products'],static fn($product)=>in_array((int)$product['category_id'],$page['restaurantCategoryIds'],true)));
     foreach($page['products'] as &$product){try{$product['display_price']=accountingConvert($product['sale_price'],$product['currency_code'],$currency,$pair);$product['available']=true;}catch(InvalidArgumentException){$product['display_price']=null;$product['available']=false;}}unset($product);
+}
+/** «Mesero» contacts the user may choose: all of them, or only their own with the «Propios» scope. */
+function restaurantLoadWaiterContacts(PDO $db,array &$page,string $action): void
+{
+    $page['waiterContacts']=restaurantWaiterContacts($db);
+    if(permissionScope('restaurante.accounts',$action)==='own')$page['waiterContacts']=array_values(array_filter($page['waiterContacts'],static fn($c)=>in_array((int)$c['id'],permissionContacts(),true)));
+    $page['ownWaiterContact']=restaurantOwnWaiterContact($db);
 }
 function renderRestaurant(string $view): void
 {
@@ -71,6 +81,8 @@ function renderRestaurantPage(string $view): void
                 if(!in_array($action,['save_account','save_first_product'],true))throw new InvalidArgumentException('Acción no válida.');
                 $account=$action==='save_first_product'?restaurantStartOrder($db,$_POST,(int)permissionUser()['id']):restaurantOpenAccount($db,$_POST);
                 $destination=restaurantUrl('cuenta.php',['id'=>$account]);$message=$action==='save_first_product'?'Producto agregado. La mesa está en atención.':'Cuenta abierta. La mesa ya está asignada.';
+            }elseif($view==='account' && $id && $action==='change_waiter'){
+                restaurantChangeWaiter($db,$id,$_POST);$destination=restaurantUrl('cuenta.php',['id'=>$id]);$message='Mesero actualizado.';
             }elseif($view==='account' && $id){
                 restaurantAccountAction($db,$id,$_POST);$destination=$action==='close_empty_account'?'index.php':restaurantUrl('cuenta.php',['id'=>$id]);$message='Cuenta actualizada.';
             }elseif($view==='table' && $id && $action==='change_table_service'){
@@ -104,6 +116,7 @@ function renderRestaurantPage(string $view): void
             }
             $page['waiters']=restaurantWaiters($db);
             if(permissionScope('restaurante.accounts','create')==='own')$page['waiters']=array_values(array_filter($page['waiters'],static fn($u)=>(int)$u['id']===(int)permissionUser()['id']));
+            restaurantLoadWaiterContacts($db,$page,'create');
             if(isset($_GET['preview'])&&$page['view']!=='error'){
                 $page['preview']=true;$page['view']='preview';$page['posReady']=true;
                 $page['cart']=['account'=>['id'=>0,'name'=>'Sin pedido','status'=>'open','version'=>0],
@@ -112,7 +125,8 @@ function renderRestaurantPage(string $view): void
             }
         }elseif($view==='account' && $id){
             $page['record']=restaurantRecord($db,'restaurant_accounts',$id);
-            $q=$db->prepare('SELECT name FROM auth_users WHERE id=?');$q->execute([$page['record']['waiter_id']]);$page['waiter']=$q->fetchColumn();
+            $q=$db->prepare('SELECT COALESCE(c.name,u.name) FROM auth_users u LEFT JOIN contacts c ON c.id=? WHERE u.id=?');$q->execute([$page['record']['waiter_contact_id'],$page['record']['waiter_id']]);$page['waiter']=$q->fetchColumn();
+            restaurantLoadWaiterContacts($db,$page,'edit');
             $page['assignments']=restaurantRows($db,'SELECT s.*,t.name AS table_name,ar.name AS area_name FROM restaurant_table_assignments s JOIN restaurant_tables t ON t.id=s.table_id JOIN restaurant_areas ar ON ar.id=t.area_id WHERE s.account_id=? ORDER BY s.id DESC',[$id]);
             $page['events']=restaurantRows($db,'SELECT e.*,u.name AS actor_name FROM restaurant_audit_events e LEFT JOIN auth_users u ON u.id=e.created_by WHERE e.account_id=? ORDER BY e.id DESC LIMIT 100',[$id]);
             $page['freeTables']=permissionHas('restaurante.tables')?array_values(array_filter(restaurantMapRows($db),static fn($t)=>!$t['occupied']&&$t['service_state']==='free')):[];
@@ -131,7 +145,7 @@ function renderRestaurantPage(string $view): void
             $page['table']=restaurantRecord($db,'restaurant_tables',$id);
             $q=$db->prepare('SELECT account_id FROM restaurant_active_tables WHERE table_id=?');$q->execute([$id]);$page['occupied']=$q->fetchColumn();
         }elseif($view==='accounts'){
-            $page['accounts']=restaurantRows($db,'SELECT a.*,u.name AS waiter_name FROM restaurant_accounts a JOIN auth_users u ON u.id=a.waiter_id WHERE a.company_id=? AND '.permissionWhere('restaurante.accounts','a').' ORDER BY a.id DESC LIMIT 200',[companyActiveId()]);
+            $page['accounts']=restaurantRows($db,'SELECT a.*,COALESCE(wc.name,u.name) AS waiter_name FROM restaurant_accounts a JOIN auth_users u ON u.id=a.waiter_id LEFT JOIN contacts wc ON wc.id=a.waiter_contact_id WHERE a.company_id=? AND '.permissionWhere('restaurante.accounts','a').' ORDER BY a.id DESC LIMIT 200',[companyActiveId()]);
         }else $page['tables']=restaurantMapRows($db);
     }catch(InvalidArgumentException $e){http_response_code(404);$page['error']=$e->getMessage();$page['view']='error';}
     renderModulePage('restaurante',$view==='configuration',$page);

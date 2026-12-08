@@ -129,24 +129,65 @@ function restaurantRequest(PDO $db,string $operation,string $key,array $payload,
     $id=$work();
     $db->prepare('INSERT INTO restaurant_requests(operation,request_key,payload_hash,result_id) VALUES(?,?,?,?)')->execute([$operation,$key,$hash,$id]);return $id;
 }
+/** Active «Mesero» contacts of the active company (Contactos → tipo Mesero). */
+function restaurantWaiterContacts(PDO $db): array
+{
+    $q=$db->prepare("SELECT c.id,c.name FROM contacts c JOIN contact_types t ON t.id=c.type_id WHERE t.system_key='waiter' AND c.active=1 AND c.company_id=? ORDER BY c.name,c.id");
+    $q->execute([companyActiveId()]);return $q->fetchAll();
+}
+/** The «Mesero» contact linked to the signed-in user (Ajustes → Usuarios → Contacto), if any. */
+function restaurantOwnWaiterContact(PDO $db): ?int
+{
+    $own=permissionRuntime()?permissionContacts():[];
+    foreach(restaurantWaiterContacts($db) as $contact)if(in_array((int)$contact['id'],$own,true))return (int)$contact['id'];
+    return null;
+}
+/** Chosen waiter contact. Empty means the user's own waiter contact, or none. */
+function restaurantWaiterContact(PDO $db,mixed $value,string $action): ?int
+{
+    if($value===null||$value==='')return restaurantOwnWaiterContact($db);
+    $id=restaurantInt($value);
+    if(!in_array($id,array_map('intval',array_column(restaurantWaiterContacts($db),'id')),true))throw new InvalidArgumentException('Elige un mesero activo de esta empresa (Contactos con tipo Mesero).');
+    if(permissionRuntime()&&permissionScope('restaurante.accounts',$action)==='own'&&!in_array($id,permissionContacts(),true))throw new InvalidArgumentException('Solo puedes atender mesas a tu nombre.',403);
+    return $id;
+}
+function restaurantChangeWaiter(PDO $db,int $id,array $input): int
+{
+    permissionRequire('restaurante.accounts','edit',$id);
+    if(($input['waiter_contact_id']??'')==='')throw new InvalidArgumentException('Elige el mesero que atenderá la mesa.');
+    $contact=restaurantWaiterContact($db,$input['waiter_contact_id'],'edit');
+    $reason=restaurantText($input['reason']??'',255,false);$key=restaurantText($input['request_key']??null,64);
+    return restaurantAtomic($db,function()use($db,$id,$input,$contact,$reason,$key){
+        $account=restaurantRecord($db,'restaurant_accounts',$id,true);
+        return restaurantRequest($db,'change_waiter',$key,[$id,$contact,$reason],function()use($db,$id,$input,$account,$contact,$reason){
+            restaurantVersion($account,$input['version']??null);
+            if($account['status']!=='open')throw new InvalidArgumentException('La cuenta ya no admite esta operación.',409);
+            if((int)$account['waiter_contact_id']===$contact)throw new InvalidArgumentException('Ese mesero ya atiende esta mesa.');
+            $db->prepare('UPDATE restaurant_accounts SET waiter_contact_id=?,version=version+1 WHERE id=?')->execute([$contact,$id]);
+            restaurantAudit($db,'change_waiter',['account_id'=>$id,'previous_waiter_contact_id'=>$account['waiter_contact_id']?(int)$account['waiter_contact_id']:null,'waiter_contact_id'=>$contact],trim($reason));
+            return $id;
+        });
+    });
+}
 function restaurantOpenAccount(PDO $db,array $input): int
 {
     permissionRequire('restaurante.accounts','create');permissionRequire('restaurante.tables','read');
     $tableId=restaurantInt($input['table_id']??null);$waiter=restaurantInt($input['waiter_id']??null);$guests=restaurantInt($input['guests']??1,1,100);
     $notes=restaurantText($input['notes']??'',500,false);$key=restaurantText($input['request_key']??null,64);
     if(permissionRuntime() && permissionScope('restaurante.accounts','create')==='own' && $waiter!==(int)permissionUser()['id'])throw new InvalidArgumentException('Solo puedes abrir cuentas a tu nombre.',403);
-    return restaurantAtomic($db,function()use($db,$input,$tableId,$waiter,$guests,$notes,$key){
+    $contact=restaurantWaiterContact($db,$input['waiter_contact_id']??null,'create');
+    return restaurantAtomic($db,function()use($db,$input,$tableId,$waiter,$contact,$guests,$notes,$key){
         $table=restaurantLockTable($db,$tableId);
-        return restaurantRequest($db,'open_account',$key,[$tableId,$waiter,$guests,$notes],function()use($db,$input,$table,$tableId,$waiter,$guests,$notes){
+        return restaurantRequest($db,'open_account',$key,[$tableId,$waiter,$contact,$guests,$notes],function()use($db,$input,$table,$tableId,$waiter,$contact,$guests,$notes){
             restaurantVersion($table,$input['table_version']??null);
             $q=$db->prepare('SELECT account_id FROM restaurant_active_tables WHERE table_id=?');$q->execute([$tableId]);
             if($q->fetchColumn())throw new InvalidArgumentException('La mesa ya tiene una cuenta abierta. Recarga para consultarla.',409);
             if($table['service_state']!=='free')throw new InvalidArgumentException('La mesa debe estar libre y limpia antes de abrir su cuenta.');
             if(!in_array($waiter,array_map('intval',array_column(restaurantWaiters($db),'id')),true))throw new InvalidArgumentException('El mesero no está activo o no tiene acceso a esta empresa.');
             if($guests>(int)$table['capacity'])throw new InvalidArgumentException('Los comensales superan la capacidad de esta mesa.');
-            $db->prepare('INSERT INTO restaurant_accounts(waiter_id,guests,notes) VALUES(?,?,?)')->execute([$waiter,$guests,$notes]);$id=(int)$db->lastInsertId();
+            $db->prepare('INSERT INTO restaurant_accounts(waiter_id,waiter_contact_id,guests,notes) VALUES(?,?,?,?)')->execute([$waiter,$contact,$guests,$notes]);$id=(int)$db->lastInsertId();
             $db->prepare('UPDATE restaurant_accounts SET name=? WHERE id=?')->execute(['R'.str_pad((string)$id,5,'0',STR_PAD_LEFT),$id]);
-            restaurantAssignTable($db,$id,$tableId);restaurantAudit($db,'account_opened',['account_id'=>$id,'table_id'=>$tableId,'waiter_id'=>$waiter,'guests'=>$guests]);return $id;
+            restaurantAssignTable($db,$id,$tableId);restaurantAudit($db,'account_opened',['account_id'=>$id,'table_id'=>$tableId,'waiter_id'=>$waiter,'waiter_contact_id'=>$contact,'guests'=>$guests]);return $id;
         });
     });
 }

@@ -18,20 +18,33 @@ function restaurantPackPayments(payload) {
     const root = document.querySelector('.restaurant-workspace');
     if (!root) return;
     const areaFilter = root.querySelector('[data-restaurant-area]');
+    const mineFilter = root.querySelector('[data-restaurant-mine-filter]');
+    const mineKey = 'nexo-restaurant-mine';
+    if (mineFilter) mineFilter.checked = sessionStorage.getItem(mineKey) === '1';
     const filterAreas = () => {
         const counts = {free: 0, occupied: 0, reserved: 0, cleaning: 0};
+        const mineOnly = Boolean(mineFilter?.checked);
         root.querySelectorAll('[data-restaurant-area-id]').forEach((area) => {
-            area.hidden = Boolean(areaFilter.value && area.dataset.restaurantAreaId !== areaFilter.value);
+            let visible = 0;
+            area.querySelectorAll('[data-restaurant-table-state]').forEach(table => {
+                const tile = table.closest('.restaurant-tile-form') || table;
+                tile.hidden = mineOnly && table.dataset.restaurantMine !== '1';
+                if (!tile.hidden) visible++;
+            });
+            area.hidden = Boolean((areaFilter.value && area.dataset.restaurantAreaId !== areaFilter.value) || !visible);
             if (!area.hidden) area.querySelectorAll('[data-restaurant-table-state]').forEach(table => {
                 const state = table.dataset.restaurantTableState;
-                if (Object.hasOwn(counts, state)) counts[state]++;
+                if (Object.hasOwn(counts, state) && !(table.closest('.restaurant-tile-form') || table).hidden) counts[state]++;
             });
         });
+        const empty = root.querySelector('[data-restaurant-mine-empty]');
+        if (empty) empty.hidden = !mineOnly || [...root.querySelectorAll('[data-restaurant-area-id]')].some(area => !area.hidden);
         root.querySelectorAll('[data-restaurant-count]').forEach(counter => {
             counter.textContent = String(counts[counter.dataset.restaurantCount] || 0);
         });
     };
     areaFilter?.addEventListener('change', filterAreas);
+    mineFilter?.addEventListener('change', () => { sessionStorage.setItem(mineKey, mineFilter.checked ? '1' : '0'); filterAreas(); });
     if (areaFilter) filterAreas();
     const updateTimes = () => root.querySelectorAll('[data-restaurant-elapsed]').forEach((time) => {
         const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(time.dateTime)) / 60000));
@@ -93,9 +106,9 @@ function restaurantPackPayments(payload) {
             const progress = form.querySelector('[data-table-progress]');
             form.querySelector('[data-table-next]').addEventListener('click', () => {
                 if (!form.reportValidity()) return;
-                const table = form.querySelector('[name=table_id]');
+                const table = form.querySelector('[name=table_id], [name=waiter_contact_id]');
                 form.querySelector('[data-table-review-target]').textContent = table ? table.selectedOptions[0].textContent : 'Cerrar la atención sin consumo';
-                form.querySelector('[data-table-review-reason]').textContent = 'Motivo: ' + form.querySelector('[name=reason]').value;
+                form.querySelector('[data-table-review-reason]').textContent = 'Motivo: ' + (form.querySelector('[name=reason]').value.trim() || 'sin indicar');
                 edit.hidden = true; confirm.hidden = false;
                 progress.textContent = 'Paso 2 de 2 · Confirmar cambio';
                 form.querySelector('[data-table-back]').focus();
@@ -126,6 +139,9 @@ function restaurantPackPayments(payload) {
         pos.querySelector('[data-pos-no-results]').hidden = count > 0;
     };
     pos.querySelector('[data-pos-search]')?.addEventListener('input', filterProducts);
+    pos.querySelector('[data-pos-waiter]')?.addEventListener('change', event => {
+        pos.querySelectorAll('[data-pos-waiter-field]').forEach(field => { field.value = event.target.value; });
+    });
     const categoryButtons = [...pos.querySelectorAll('[data-pos-category]')];
     const selectCategory = button => {
         const category = button.dataset.posCategory;
