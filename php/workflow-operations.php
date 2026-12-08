@@ -11,7 +11,7 @@ function createLinkedStockOperation(PDO $db, string $kind, int $orderId, ?int $b
         if(!$order || $order['status']!==($sale?'sale':'purchase')) throw new InvalidArgumentException('Confirma la orden antes de generar su movimiento de inventario.');
         $q=$db->prepare("SELECT id FROM inventory_operations WHERE $fk=? AND return_of_id IS NULL AND status IN ('draft','waiting','ready') ORDER BY id DESC LIMIT 1"); $q->execute([$orderId]); $active=$q->fetchColumn();
         if($active) { if(!$insideTransaction)$db->commit(); return (int)$active; }
-        $lines=array_values(array_filter(commerceLineProgress($db,$kind,$orderId),static fn($l)=>$l['product_type']==='goods' && bccomp($l['pending'],'0',2)>0));
+        $lines=array_values(array_filter(commerceLineProgress($db,$kind,$orderId),static fn($l)=>$l['product_type']==='goods' && bccomp($l['pending_base'],'0',2)>0));
         if(!$lines) {
             $q=$db->prepare("SELECT id FROM inventory_operations WHERE $fk=? AND return_of_id IS NULL AND status='done' ORDER BY id DESC LIMIT 1"); $q->execute([$orderId]); $last=$q->fetchColumn();
             if(!$last)throw new InvalidArgumentException('La orden no tiene mercancía pendiente de entregar o recibir.');
@@ -32,12 +32,12 @@ function createLinkedStockOperation(PDO $db, string $kind, int $orderId, ?int $b
         $location=storageRecord($storage['locations'],(int)$internal?:null); $warehouse=$location['warehouse_id']??$warehouse;
         if($location && $location['location_type']!=='internal')throw new InvalidArgumentException('Selecciona una ubicación interna para la operación.');
         $db->prepare('INSERT INTO inventory_operations (operation_type,'.$fk.',contact_id,scheduled_date,source_location_id,destination_location_id,source_warehouse_id,destination_warehouse_id,backorder_of_id,notes) VALUES (?,?,?,?,?,?,?,?,?,?)')
-            ->execute([$sale?'delivery':'receipt',$orderId,$contact,$order['order_date'],$sale?$internal:$external['id'],$sale?$external['id']:$internal,$sale?$warehouse:null,$sale?null:$warehouse,$backorder,'']);
+            ->execute([$sale?'delivery':'receipt',$orderId,$contact,(!$sale&&!empty($order['expected_date'])?$order['expected_date']:$order['order_date']),$sale?$internal:$external['id'],$sale?$external['id']:$internal,$sale?$warehouse:null,$sale?null:$warehouse,$backorder,'']);
         $id=(int)$db->lastInsertId();$db->prepare('UPDATE inventory_operations SET name=? WHERE id=?')->execute([($sale?'OUT/':'IN/').str_pad((string)$id,5,'0',STR_PAD_LEFT),$id]);
         $db->prepare('UPDATE inventory_operations SET partner_address=?,partner_address_id=? WHERE id=?')->execute([$backorder?($previous['partner_address']??null):($sale?($order['delivery_address']??null):($order['invoice_address']??null)),$backorder?($previous['partner_address_id']??null):($sale?($order['delivery_address_id']??null):($order['invoice_address_id']??null)),$id]);
         $db->prepare('UPDATE inventory_operations SET partner_latitude=?,partner_longitude=? WHERE id=?')->execute([$backorder?($previous['partner_latitude']??null):($sale?($order['customer_latitude']??null):null),$backorder?($previous['partner_longitude']??null):($sale?($order['customer_longitude']??null):null),$id]);
         $q=$db->prepare('INSERT INTO inventory_operation_lines (operation_id,position,product_id,demand,quantity,sale_line_id,purchase_line_id) VALUES (?,?,?,?,0,?,?)');
-        foreach($lines as $pos=>$l)$q->execute([$id,$pos,$l['product_id'],$l['pending'],$sale?$l['id']:null,$sale?null:$l['id']]);
+        foreach($lines as $pos=>$l)$q->execute([$id,$pos,$l['product_id'],$l['pending_base'],$sale?$l['id']:null,$sale?null:$l['id']]);
         if(!$insideTransaction)$db->commit(); return $id;
     }catch(Throwable $e){if(!$insideTransaction)$db->rollBack();throw $e;}
 }

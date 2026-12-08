@@ -46,7 +46,7 @@ function renderInventoryReports(): void
             }
             if ($page['search'] !== '') { $where[] = '(p.name LIKE :product_name OR o.name LIKE :reference OR c.name LIKE :contact_name)'; $params['product_name'] = $params['reference'] = $params['contact_name'] = '%' . $page['search'] . '%'; }
             $select = 'SELECT l.product_id, l.quantity, p.name AS product_name, o.id AS operation_id, o.name AS reference,
-                o.operation_type, o.source_location_id, o.source_warehouse_id, o.destination_location_id, o.destination_warehouse_id,
+                o.operation_type, o.adjustment_id, o.source_location_id, o.source_warehouse_id, o.destination_location_id, o.destination_warehouse_id,
                 c.name AS contact_name, m.moved_at';
             $order = ' ORDER BY m.moved_at DESC, l.id DESC';
         } elseif (in_array($view, ['sold', 'purchased'], true)) {
@@ -59,7 +59,8 @@ function renderInventoryReports(): void
             if (! $isPurchase) { $where[] = 'o.order_date >= :since'; $params['since'] = inventorySalesHistorySince(); }
             if ($page['productId']) { $where[] = 'l.product_id IN ('.implode(',',$page['familyIds']).')'; }
             if ($page['search'] !== '') { $where[] = '(p.name LIKE :product_name OR o.name LIKE :reference OR c.name LIKE :contact_name)'; $params['product_name'] = $params['reference'] = $params['contact_name'] = '%' . $page['search'] . '%'; }
-            $select = 'SELECT l.product_id, l.quantity, p.name AS product_name, o.id AS operation_id, o.name AS reference, o.order_date AS moved_at, c.name AS contact_name,
+            // Purchased quantities are shown in the product unit; the order keeps its purchase unit.
+            $select = 'SELECT l.product_id, '.($isPurchase?'ROUND(l.quantity * l.uom_factor, 2)':'l.quantity').' AS quantity, p.name AS product_name, o.id AS operation_id, o.name AS reference, o.order_date AS moved_at, c.name AS contact_name,
                 c.id AS contact_id, ' . ($isPurchase ? 'l.quantity * l.unit_price' : 'l.base_amount') . ' AS subtotal';
             $order = $page['group'] === 'contact' ? ' ORDER BY c.name, c.id, o.order_date DESC, l.id DESC' : ' ORDER BY o.order_date DESC, l.id DESC';
         } else {
@@ -80,7 +81,7 @@ function renderInventoryReports(): void
             $groupField = $page['group'] === 'contact' ? 'c.id, c.name' : "DATE_FORMAT(o.order_date, '%Y-%m')";
             $groupLabel = $page['group'] === 'contact' ? 'c.name' : $groupField;
             $groupKey = $page['group'] === 'contact' ? 'CAST(c.id AS CHAR)' : $groupField;
-            $summary = $db->prepare('SELECT ' . $groupKey . ' AS group_key, ' . $groupLabel . ' AS label, SUM(l.quantity) AS quantity, SUM(' . ($view === 'purchased' ? 'l.quantity * l.unit_price' : 'l.base_amount') . ') AS subtotal'
+            $summary = $db->prepare('SELECT ' . $groupKey . ' AS group_key, ' . $groupLabel . ' AS label, SUM(' . ($view === 'purchased' ? 'ROUND(l.quantity * l.uom_factor, 2)' : 'l.quantity') . ') AS quantity, SUM(' . ($view === 'purchased' ? 'l.quantity * l.unit_price' : 'l.base_amount') . ') AS subtotal'
                 . $from . $filter . ' GROUP BY ' . $groupField . ' ORDER BY label');
             $summary->execute($params); $page['summary'] = $summary->fetchAll();
         }

@@ -49,7 +49,20 @@ function renderPurchaseOrders(): void
         if ($page['view'] === 'list' && $page['available']) {
             $page['search'] = is_string($_GET['q'] ?? null) ? mb_substr(trim($_GET['q']), 0, 160) : '';
             $page['statusFilter'] = is_string($_GET['status'] ?? null) && isset(purchaseStatuses()[$_GET['status']]) ? $_GET['status'] : 'all';
-            $where = []; $params = [];
+            $where = [permissionWhere('compras.orders','o')]; $params = [];
+            $page['supplierFilter']=salesId($_GET['supplier_id']??null);
+            $page['dateFrom']=is_string($_GET['date_from']??null)?$_GET['date_from']:'';
+            $page['dateTo']=is_string($_GET['date_to']??null)?$_GET['date_to']:'';
+            $page['progressFilter']=in_array($_GET['progress']??'',['receipt','invoice'],true)?$_GET['progress']:'';
+            if($page['supplierFilter']){$where[]='o.supplier_id=:supplier_id';$params['supplier_id']=$page['supplierFilter'];}
+            foreach(['dateFrom'=>'>=','dateTo'=>'<='] as $key=>$operator){$date=$page[$key];if($date!==''){
+                $parsed=DateTimeImmutable::createFromFormat('!Y-m-d',$date);
+                if(!$parsed||$parsed->format('Y-m-d')!==$date){http_response_code(422);$page['errors'][]='Fecha de filtro no válida.';$page[$key]='';continue;}
+                $where[]='o.order_date '.$operator.' :'.$key;$params[$key]=$date;
+            }}
+            $page['suppliers']=permissionFilterContacts($db->query("SELECT c.* FROM contacts c JOIN contact_types t ON t.id=c.type_id WHERE t.system_key='supplier' ORDER BY c.name,c.id")->fetchAll());
+            if($page['progressFilter']==='receipt')$where[]="o.status='purchase' AND EXISTS(SELECT 1 FROM purchase_order_lines pl WHERE pl.order_id=o.id AND pl.product_type='goods' AND ROUND(pl.quantity*pl.uom_factor,2)>COALESCE((SELECT SUM(CASE WHEN op.return_of_id IS NULL THEN ol.quantity ELSE -ol.quantity END) FROM inventory_operation_lines ol JOIN inventory_operations op ON op.id=ol.operation_id WHERE ol.purchase_line_id=pl.id AND op.status='done'),0))";
+            if($page['progressFilter']==='invoice')$where[]="o.status='purchase' AND EXISTS(SELECT 1 FROM purchase_order_lines pl WHERE pl.order_id=o.id AND (CASE WHEN pl.invoice_policy='ordered' OR pl.product_type='service' THEN pl.quantity ELSE COALESCE((SELECT SUM(CASE WHEN op.return_of_id IS NULL THEN ol.quantity ELSE -ol.quantity END) FROM inventory_operation_lines ol JOIN inventory_operations op ON op.id=ol.operation_id WHERE ol.purchase_line_id=pl.id AND op.status='done'),0)/pl.uom_factor END)>COALESCE((SELECT SUM(CASE WHEN bi.document_type='invoice' THEN il.quantity ELSE -il.quantity END) FROM accounting_invoice_lines il JOIN accounting_invoices bi ON bi.id=il.invoice_id WHERE il.purchase_line_id=pl.id AND ((bi.document_type='invoice' AND bi.status<>'cancel') OR (bi.document_type='credit' AND bi.status='posted'))),0))";
             if ($page['search'] !== '') { $where[] = '(o.name LIKE :reference OR c.name LIKE :supplier)'; $params['reference'] = $params['supplier'] = '%' . $page['search'] . '%'; }
             if ($page['statusFilter'] !== 'all') { $where[] = 'o.status = :status'; $params['status'] = $page['statusFilter']; }
             if(($_GET['pending']??'')==='1')$where[]=dashboardPendingOrderCondition('purchase','o');

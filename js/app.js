@@ -163,7 +163,11 @@ for (const contactType of document.querySelectorAll('[data-contact-type]')) {
         const isClient = kind === 'client';
         field.hidden = !isClient;
         salesperson.disabled = !isClient;
-        help.hidden = isClient;
+        help.hidden = isClient || kind === 'waiter';
+        const waiterHelp = form.querySelector('[data-waiter-help]');
+        if (waiterHelp) waiterHelp.hidden = kind !== 'waiter';
+        const noSalespersonHelp = form.querySelector('[data-no-salesperson-help]');
+        if (noSalespersonHelp) noSalespersonHelp.hidden = kind === 'waiter';
         if (partnerField) {
             const applicable = kind === 'client' || kind === 'supplier';
             partnerField.hidden = !applicable;

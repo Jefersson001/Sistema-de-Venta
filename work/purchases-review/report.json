@@ -1,0 +1,21 @@
+{
+  "checks": [
+    {
+      "width": 390,
+      "totals": true,
+      "supplierWizard": true,
+      "email": true,
+      "whatsapp": true,
+      "productDetails": true
+    },
+    {
+      "width": 1440,
+      "totals": true,
+      "supplierWizard": true,
+      "email": true,
+      "whatsapp": true,
+      "productDetails": true
+    }
+  ],
+  "errors": []
+}

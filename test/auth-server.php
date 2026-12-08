@@ -45,6 +45,14 @@ function startAuthTestServer(): array
         installContactAttachments($db);
         installPaymentProofs($db);
         $licenseMigration=require dirname(__DIR__).'/php/migrations/versioned/20261128193257_organizaciones_licencias_plataforma.php';$licenseMigration($db);
+        // Current application views also exercise the additive purchase-management fields.
+        $purchaseMigration=require dirname(__DIR__).'/php/migrations/versioned/20261205141846_completar_gestion_compras.php';$purchaseMigration($db);
+        $directPurchaseMigration=require dirname(__DIR__).'/php/migrations/versioned/20261205204550_completar_compras_directas.php';$directPurchaseMigration($db);
+        $adjustmentMigration=require dirname(__DIR__).'/php/migrations/versioned/20261206165518_ajustes_inventario.php';$adjustmentMigration($db);
+        $consumableMigration=require dirname(__DIR__).'/php/migrations/versioned/20261206174917_producto_consumible.php';$consumableMigration($db);
+        $attributeMigration=require dirname(__DIR__).'/php/migrations/versioned/20261206175419_atributos_variantes.php';$attributeMigration($db);
+        $uomMigration=require dirname(__DIR__).'/php/migrations/versioned/20261206180430_unidades_medida.php';$uomMigration($db);
+        $waiterMigration=require dirname(__DIR__).'/php/migrations/versioned/20261208150249_mesero_restaurante.php';$waiterMigration($db);
         $socket=stream_socket_server('tcp://127.0.0.1:0',$errno,$error);if(!$socket)throw new RuntimeException('No se pudo reservar un puerto de prueba.');
         $port=(int)substr(strrchr(stream_socket_get_name($socket,false),':'),1);fclose($socket);
         $server['url']='http://127.0.0.1:'.$port.'/project';$server['log']=tempnam(__DIR__,'.auth-server-log-');

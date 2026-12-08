@@ -599,3 +599,5 @@ html[data-konta-theme=dark] .module-workspace {
 @media(min-width:1100px) {
     .module-workspace .quotation-totals.commission-payment-summary { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
+.module-workspace .direct-camera-button { border-color:var(--k-success-line); border-radius:11px; color:var(--k-success-text); background:var(--k-success-bg); }
+.module-workspace .direct-camera-button:hover { border-color:var(--k-success-text); }

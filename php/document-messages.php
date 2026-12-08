@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 function isDocumentMessageSelection(string $key): bool {
-    return $key==='message'||in_array($key,['message:order','message:delivery','message:invoice'],true);
+    return $key==='message'||in_array($key,['message:order','message:delivery','message:invoice','message:purchase','message:receipt'],true);
 }
 function documentChoicesWithTickets(array $choices): array {
     foreach($choices as $key=>$choice)if(str_starts_with($key,'invoice:')){
@@ -11,9 +11,12 @@ function documentChoicesWithTickets(array $choices): array {
 }
 function documentMessageOptions(array $choices): array {
     $options=[];
+    $purchase=(bool)array_filter($choices,static fn($choice)=>in_array($choice['message_kind']??'', ['purchase','receipt'],true))||(bool)array_filter(array_keys($choices),static fn($key)=>str_starts_with($key,'purchase:')||str_starts_with($key,'receipt:'));
     foreach(documentMessageKinds() as $kind=>$label){
-        $prefix=match($kind){'order'=>'order:','delivery'=>'operation:',default=>'invoice:'};
-        $available=(bool)array_filter(array_keys($choices),static fn($key)=>str_starts_with($key,$prefix));
+        if($purchase&&in_array($kind,['order','delivery'],true))continue;
+        if(!$purchase&&in_array($kind,['purchase','receipt'],true))continue;
+        $prefix=match($kind){'purchase'=>'purchase:','receipt'=>'receipt:','order'=>'order:','delivery'=>'operation:',default=>'invoice:'};
+        $available=(bool)array_filter(array_keys($choices),static fn($key)=>isset($choices[$key]['message_kind'])?$choices[$key]['message_kind']===$kind:str_starts_with($key,$prefix));
         $options['message:'.$kind]=['label'=>$label,'available'=>$available];
     }
     return $options;
@@ -28,9 +31,9 @@ function validateDocumentContentSelection(mixed $selected,array $choices): array
 }
 /** Prefer explicitly selected attachments; otherwise use the origin or first related document. */
 function documentMessageTargets(array $choices,string $kind,array $selected,string $default): array {
-    $prefix=match($kind){'order'=>'order:','delivery'=>'operation:',default=>'invoice:'};$all=[];$picked=[];
+    $prefix=match($kind){'purchase'=>'purchase:','receipt'=>'receipt:','order'=>'order:','delivery'=>'operation:',default=>'invoice:'};$all=[];$picked=[];
     foreach($choices as $key=>$choice){
-        if(!str_starts_with($key,$prefix))continue;$all[$key]=$choice;
+        if(isset($choice['message_kind'])?$choice['message_kind']!==$kind:!str_starts_with($key,$prefix))continue;$all[$key]=$choice;
         if(in_array($key,$selected,true)||($kind==='invoice'&&in_array('ticket:'.$choice['id'],$selected,true)))$picked[$key]=$choice;
     }
     if($picked)return $picked;

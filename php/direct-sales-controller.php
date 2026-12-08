@@ -7,8 +7,9 @@ function renderDirectSales(bool $requests=false,bool $warehouseStock=false): voi
     authPrivacyHeaders();$db=createDatabaseConnection();
     $resource=$warehouseStock?'venta_directa.stock':($requests?'venta_directa.requests':'venta_directa.sales');
     if(!$requests&&!$warehouseStock&&isset($_GET['credit_customer_id'])){
-        $customer=accessId($_GET['credit_customer_id']);$q=$db->prepare("SELECT c.id FROM contacts c JOIN contact_types t ON t.id=c.type_id WHERE c.id=? AND c.company_id=? AND t.system_key='client' AND ".permissionWhere('contactos.contacts','c'));$q->execute([$customer,companyActiveId()]);if(!$q->fetchColumn())authStop(403,'Cliente no autorizado.');
-        header('Content-Type: application/json; charset=utf-8');echo json_encode(directCredit($db,(int)$customer),JSON_THROW_ON_ERROR);return;
+        if($_SERVER['REQUEST_METHOD']!=='GET')authStop(405,'Método no admitido.',true);
+        $customer=accessId($_GET['credit_customer_id']);customerReceivablesAuthorize($db,$customer??0);
+        try{header('Content-Type: application/json; charset=utf-8');echo json_encode(directCredit($db,(int)$customer,true),JSON_THROW_ON_ERROR);}catch(Throwable $e){error_log('Crédito del cliente: '.$e->getMessage());authStop(503,'No se pudo consultar el saldo del cliente.',true);}return;
     }
     if(!$requests&&!$warehouseStock&&!isset($_GET['id'])&&!isset($_GET['view'])&&$_SERVER['REQUEST_METHOD']==='GET'&&(!permissionHas('venta_directa.sales','create')||!permissionContact())){
         header('Location: '.(permissionHas('venta_directa.stock')?'inventario.php':(permissionHas('venta_directa.requests')?'solicitudes.php':'index.php?view=history')),true,303);return;
@@ -51,7 +52,7 @@ function renderDirectSales(bool $requests=false,bool $warehouseStock=false): voi
         $q->execute([companyActiveId()]);$page['sellers']=$q->fetchAll();
         $seller=accessId($page['input']['seller_id']??$_GET['seller_id']??null)?:permissionContact();
         if($seller){try{$page['seller']=directSeller($db,(string)$seller,$resource,'create');}catch(InvalidArgumentException $e){$page['errors'][]=$e->getMessage();}}
-        if($page['seller'])$page['products']=directProducts($db,(int)$page['seller']['location_id'],$requests);
+        if($page['seller']){$page['products']=directProducts($db,(int)$page['seller']['location_id'],$requests);$page['barcodes']=directBarcodeNames($db);}
         }
         if(!$requests&&!$warehouseStock){
             $q=$db->prepare("SELECT c.id,c.name,c.phone FROM contacts c JOIN contact_types t ON t.id=c.type_id WHERE c.company_id=? AND c.active=1 AND t.system_key='client' AND ".permissionWhere('contactos.contacts','c')." ORDER BY c.name");

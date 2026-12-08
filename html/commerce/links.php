@@ -6,8 +6,8 @@ $showOrigin=in_array($documentView,['operation','invoice'],true);
 $showOperation=$documentView==='order';
 $stockPending=array_filter($operations,static fn($o)=>!$o['return_of_id']&&in_array($o['status'],['draft','waiting','ready'],true));
 $invoiceDraft=array_filter($invoices,static fn($i)=>$i['document_type']==='invoice'&&$i['status']==='draft');
-$invoiceFromDelivery=$documentView==='operation'&&$sale&&($page['type']??'')==='delivery'&&($page['record']['status']??'')==='done'&&empty($page['record']['return_of_id']);
-$invoiceAction=($invoiceFromDelivery?'../ventas/':'').'index.php?id='.$sourceId;
+$invoiceFromDelivery=$documentView==='operation'&&in_array(($page['type']??''),['delivery','receipt'],true)&&($page['record']['status']??'')==='done'&&empty($page['record']['return_of_id']);
+$invoiceAction=($invoiceFromDelivery?('../'.($sale?'ventas':'compras').'/'):'').'index.php?id='.$sourceId;
 ?>
 <div class="quotation-state-actions" aria-label="Documentos relacionados">
 <?php if($showOrigin): ?><a class="contact-button" data-related-source href="../<?= $sale?'ventas':'compras' ?>/index.php?id=<?= $sourceId ?>"><?= $sale?'Venta':'Compra' ?> · <?= salesEscape($links['source']['name']) ?></a><?php endif; ?>

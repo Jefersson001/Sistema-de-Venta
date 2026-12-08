@@ -41,7 +41,7 @@ function directLines(mixed $rows): array {
     ksort($lines,SORT_NUMERIC);return array_values($lines);
 }
 function directProducts(PDO $db,int $location,bool $all=false): array {
-    $q=$db->prepare("SELECT p.id,p.name,p.sale_price,p.sale_tax_id,p.currency_code,p.tracking_mode,p.commission_type,p.commission_value,
+    $q=$db->prepare("SELECT p.id,p.name,p.barcode,p.sale_price,p.sale_tax_id,p.currency_code,p.tracking_mode,p.commission_type,p.commission_value,
         COALESCE(t.rate,0) AS tax_rate,
         COALESCE((SELECT SUM(s.quantity) FROM inventory_stock s WHERE s.product_id=p.id AND s.location_id=?),0)
         -COALESCE((SELECT SUM(r.quantity) FROM inventory_reservations r WHERE r.product_id=p.id AND r.location_id=?),0) AS available
@@ -64,9 +64,14 @@ function directProducts(PDO $db,int $location,bool $all=false): array {
         $price=bcadd($row['sale_price'],productCommissionUnit($row['sale_price'],$row['commission_type'],$row['commission_value'])??'0.00',2);
         try{$price=accountingConvert($price,$row['currency_code'],$settings['primary_code'],$settings);}catch(InvalidArgumentException){continue;}
         $rows[]=['id'=>(int)$row['id'],'name'=>$row['name'],'available'=>$row['available'],'unit_price'=>$price,'tax_rate'=>$row['tax_rate'],
-            'unit_total'=>commerceAmounts('1.00',$price,$row['tax_rate'])['total_amount'],'tracking_mode'=>$row['tracking_mode']];
+            'unit_total'=>commerceAmounts('1.00',$price,$row['tax_rate'])['total_amount'],'tracking_mode'=>$row['tracking_mode'],'barcode'=>$row['barcode']];
     }
     return $rows;
+}
+/** Barcode => name of every sellable product, so a scan of a product without stock is explained instead of «not registered». */
+function directBarcodeNames(PDO $db): array {
+    $q=$db->prepare("SELECT p.barcode,p.name FROM inventory_products p WHERE p.company_id=? AND p.barcode IS NOT NULL AND p.barcode<>'' AND p.product_type='goods' AND p.sale_enabled=1 AND ".inventoryConcreteCondition('p'));
+    $q->execute([companyActiveId()]);return $q->fetchAll(PDO::FETCH_KEY_PAIR);
 }
 // Whole warehouses assigned to any seller are excluded, including inactive sellers.
 function directCentralLocations(PDO $db): array {

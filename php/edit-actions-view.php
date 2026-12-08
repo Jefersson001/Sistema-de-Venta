@@ -82,7 +82,7 @@ function editActionsDecorateView(DOMDocument $dom, DOMXPath $xpath, string $curr
                     $link->setAttribute('aria-label', 'Editar registro '.$record['id']);
                     $cell->appendChild($link);
                 }
-                $productResources=['ventas.orders'=>'order','contabilidad.customer_invoices'=>'invoice','contabilidad.supplier_invoices'=>'invoice'];
+                $productResources=['compras.orders'=>'purchase','ventas.orders'=>'order','contabilidad.customer_invoices'=>'invoice','contabilidad.supplier_invoices'=>'invoice'];
                 $resource=$record['model']['resource'];
                 if($listing&&isset($productResources[$resource])&&$resource===$currentModel['resource']&&permissionHas($resource)&&permissionRecord($resource,$record['id'])){
                     $button=$dom->createElement('button','Ver detalles');$button->setAttribute('type','button');

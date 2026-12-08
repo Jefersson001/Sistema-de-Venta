@@ -26,6 +26,56 @@ Indicadores del producto: Cantidad a la mano suma los balances actuales de todas
 
 Instalar con `php/install-inventory.php` y verificar con `test/inventory-operations.php` mediante el ejecutable de PHP.
 
+## Ajustes de inventario (conteo físico)
+
+Operaciones → Ajustes de inventario registra conteos físicos y correcciones de existencias en una ubicación interna. Las referencias son AJU/00001. El ajuste tiene Borrador, Aplicado y Cancelado.
+
+- Cada línea indica producto, cantidad contada y, si el producto usa seguimiento, el lote o número de serie contado. «En sistema» muestra la existencia actual de la línea y «Diferencia» se calcula al escribir.
+- «Cargar existencias de la ubicación» guarda el borrador y agrega los productos y lotes con existencia que aún no están en el conteo. Esas líneas quedan «Sin contar».
+- Las líneas sin cantidad contada no se ajustan. 0 retira toda la existencia de la línea. Un lote o serie nuevo se crea al aplicar, con el vencimiento indicado.
+- Guardar no modifica existencias. Aplicar calcula la diferencia contra la existencia de ese momento, no contra la que se vio al contar.
+- Las diferencias se mueven contra la ubicación virtual «Pérdidas de inventario» (tipo `inventory`, una por empresa). Se registran como operaciones realizadas AJU/00001-E (entradas) y AJU/00001-S (salidas), visibles en el Historial de movimientos y en la trazabilidad de cada lote.
+- No se aplica un conteo por debajo de lo reservado por operaciones listas, ni una serie que ya está en otra ubicación interna. Tampoco se cuentan servicios ni plantillas de variantes.
+- Permiso `inventario.adjustments`: consultar, crear, editar, aplicar (validate) y cancelar. La migración lo otorga a Administrador e Inventario, y la consulta al grupo Consulta.
+
+Migración: `php/migrations/versioned/20261206165518_ajustes_inventario.php`. Prueba: `php test/inventory-adjustments.php` (incluye `test/inventory-adjustments-ui.js`).
+
+## Producto consumible
+
+Tipo de producto ofrece Mercancía almacenable, Consumible y Servicio. Un consumible se guarda como mercancía con la marca `consumable`: se compra, se recibe y se entrega, y sus movimientos quedan en el historial, pero Comprobar disponibilidad no exige existencias ni reserva, y la ubicación puede quedar en negativo. No admite lotes ni series, no entra en los ajustes de inventario y no genera alertas de existencia baja. Los productos existentes siguen siendo almacenables.
+
+Migración: `20261206174917_producto_consumible.php`. Prueba: `php test/consumable-products.php`.
+
+## Atributos de variantes
+
+Productos → Variantes → Atributos define características como Talla o Color con sus valores, uno por línea. «Generar variantes» elige un producto principal y los valores, y crea una variante por cada combinación que aún no existe (hasta 100 por vez), con nombre «Producto - M / Rojo» y los datos del producto principal. Repetir la generación no duplica combinaciones. Un valor usado por una variante no se puede quitar. El listado de variantes muestra sus atributos. Requiere crear (o editar) en `inventario.products`.
+
+Migración: `20261206175419_atributos_variantes.php`. Prueba: `php test/variant-attributes.php`.
+
+## Unidades de medida
+
+Configuración → Unidades de medida (`unidades.php`) mantiene el catálogo por empresa. Cada unidad tiene categoría y factor respecto de la unidad de referencia (factor 1). Se crean Unidad, Docena, Kilogramo, Gramo, Libra, Litro, Mililitro, Galón, Metro y Centímetro. Una unidad usada no puede cambiar categoría ni factor, y «Unidad» no se archiva. Permiso: `inventario.configuration`.
+
+- El producto tiene Unidad de medida (existencias, ventas y movimientos) y Unidad de compra opcional de la misma categoría. Los productos existentes quedan en «Unidad», sin cambios de comportamiento.
+- La unidad de medida no cambia cuando el producto ya tiene movimientos, compras o existencias. La unidad de compra no cambia mientras haya solicitudes en borrador con el producto.
+- Cada línea de compra congela su unidad y su factor. Cantidad, precio, precio de proveedor y factura van en la unidad de compra. La recepción convierte a la unidad del producto: 2 Docenas generan una demanda de 24 Unidades, y el costo se divide entre el factor.
+- El avance de la orden (recibido, pendiente, por facturar) se muestra en la unidad de compra. El indicador Comprado y su informe se expresan en la unidad del producto.
+- Las compras directas usan siempre la unidad del producto.
+
+Migración: `20261206180430_unidades_medida.php`. Prueba: `php test/units-of-measure.php`.
+
+## Códigos de barras y etiquetas
+
+- El código de barras se guarda en Características (único por empresa). Puede escanearse el código del empaque dentro del campo.
+- Código interno: EAN-13 con prefijo 20 (rango GS1 de uso interno) para mercancías sin código. Nunca cambia un código existente ni se asigna a servicios o plantillas.
+- Ficha del producto: «Generar código y guardar» junto al campo y «⚙ Opciones → Imprimir código de barras».
+- Listado de productos o variantes: marca productos y usa «⚙ Opciones → Imprimir etiquetas» (solo imprime los que tienen código y avisa de los demás) o «⚙ Opciones → Generar códigos de barras» (confirma y asigna código solo a los que no tienen). Una plantilla marcada cuenta como sus variantes.
+- Vista de impresión (`etiquetas.php?ids[]=…`): formato térmico 50 × 25 mm u hoja A4 de 24 etiquetas (70 × 37 mm), copias por producto y precio con impuesto opcional. El código se dibuja en SVG sin servicios externos: EAN-13/EAN-8 (UPC-A como EAN-13) y Code 128 para otros códigos. Hasta 1000 etiquetas por vez. Imprimir a escala 100 % y sin márgenes.
+- Ventas directas lee estos códigos con lector USB/Bluetooth o con la cámara (Chrome en Android).
+- Ver y imprimir requiere consultar `inventario.products`; generar códigos requiere editar.
+
+Prueba: `php test/product-barcodes.php`. No requiere migración.
+
 La vista principal abre Productos en un listado con búsqueda y paginación. «Nuevo producto» o un registro abre un formulario separado con nombre y casillas independientes Venta y Compra. Ambas casillas comienzan desmarcadas. El formulario tiene seis pestañas, en este orden: Información general, Variantes, Ventas, Compras, Inventario y Contabilidad. Los datos se guardan en MySQL.
 
 Información general incluye precio de venta, impuesto de venta, impuesto de compra y categoría. El precio se almacena como decimal con dos posiciones, comienza en 0.00 y acepta punto o coma decimal. Las relaciones son opcionales; cada impuesto pertenece al módulo correspondiente, Ventas o Compras, y la categoría usa el catálogo de Inventario. Los catálogos de impuestos se administran en Configuración de Compras y Ventas, con solo el nombre. Compras permite configurar precios por proveedor; las demás pestañas pendientes siguen vacías. El costo de referencia se actualiza al recibir una compra y se puede configurar en Información general.

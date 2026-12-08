@@ -4,6 +4,7 @@ $editing = isset($record['id']);
 $selectedType = contactCatalogRecord($page['catalogs']['types'], contactId($record['type_id'] ?? null));
 $isClient = ($selectedType['system_key'] ?? null) === 'client';
 $isSeller = ($selectedType['system_key'] ?? null) === 'salesperson';
+$isWaiter = ($selectedType['system_key'] ?? null) === 'waiter';
 $isExternalPartner = in_array($selectedType['system_key'] ?? '', ['client', 'supplier'], true);
 ?>
 <section aria-labelledby="contact-title">
@@ -17,14 +18,14 @@ $isExternalPartner = in_array($selectedType['system_key'] ?? '', ['client', 'sup
         <?php endif; ?>
     </div>
     <?php if (! ($record['active'] ?? 1)): ?><p class="notice" role="status">Este contacto está archivado. Puedes restaurarlo para que vuelva al listado de activos.</p><?php endif; ?>
-    <form class="contact-sheet" method="post" enctype="multipart/form-data" action="index.php?<?= $editing ? 'id=' . (int) $record['id'] : 'new=1' ?><?= !empty($page['salesWizard']) ? '&amp;sales_wizard=1&amp;wizard_scope='.rawurlencode(companyScopeToken()) : '' ?><?= !empty($page['directSellerId'])?'&amp;direct_seller_id='.(int)$page['directSellerId']:'' ?>">
+    <form class="contact-sheet" method="post" enctype="multipart/form-data" action="index.php?<?= $editing ? 'id=' . (int) $record['id'] : 'new=1' ?><?= !empty($page['salesWizard']) ? '&amp;sales_wizard=1&amp;wizard_role='.rawurlencode($page['wizardRole']??'client').'&amp;wizard_scope='.rawurlencode(companyScopeToken()) : '' ?><?= !empty($page['directSellerId'])?'&amp;direct_seller_id='.(int)$page['directSellerId']:'' ?>">
         <input type="hidden" name="csrf" value="<?= contactEscape($page['csrf']) ?>"><input type="hidden" name="action" value="save_contact">
         <p class="section-subtitle">Los campos marcados con * son obligatorios.</p>
         <fieldset><legend>Información principal</legend>
             <div class="contact-form-grid">
                 <label class="contact-full record-name-field">Nombre o razón social *<input name="name" required maxlength="160" autocomplete="name" value="<?= contactEscape($record['name'] ?? '') ?>"></label>
                 <label>Persona o empresa *<select name="entity_kind" required><option value="person" <?= ($record['entity_kind'] ?? '') === 'person' ? 'selected' : '' ?>>Persona</option><option value="company" <?= ($record['entity_kind'] ?? '') === 'company' ? 'selected' : '' ?>>Empresa</option></select></label>
-                <label>Tipo de contacto *<select name="type_id" required data-contact-type><option value="">Selecciona un tipo</option><?php foreach ($page['catalogs']['types'] as $type): ?><?php if (!empty($page['salesWizard']) && ($type['system_key'] ?? '') !== 'client') continue; ?><option value="<?= (int) $type['id'] ?>" data-contact-kind="<?= contactEscape($type['system_key'] ?? '') ?>" <?= (int) ($record['type_id'] ?? 0) === (int) $type['id'] ? 'selected' : '' ?>><?= contactEscape($type['name']) ?></option><?php endforeach; ?></select></label>
+                <label>Tipo de contacto *<select name="type_id" required data-contact-type><option value="">Selecciona un tipo</option><?php foreach ($page['catalogs']['types'] as $type): ?><?php if (!empty($page['salesWizard']) && ($type['system_key'] ?? '') !== ($page['wizardRole']??'client')) continue; ?><option value="<?= (int) $type['id'] ?>" data-contact-kind="<?= contactEscape($type['system_key'] ?? '') ?>" <?= (int) ($record['type_id'] ?? 0) === (int) $type['id'] ? 'selected' : '' ?>><?= contactEscape($type['name']) ?></option><?php endforeach; ?></select></label>
                 <p class="section-subtitle contact-full" data-contact-administrator-help <?= mb_strtolower(trim($selectedType['name']??''),'UTF-8')!=='administrador'?'hidden':'' ?>>El tipo Administrador clasifica al contacto. Los permisos del sistema se asignan en Ajustes → Usuarios y Grupos.</p>
                 <div class="document-field">
                     <label for="document-number">Documento</label>
@@ -93,8 +94,9 @@ $isExternalPartner = in_array($selectedType['system_key'] ?? '', ['client', 'sup
                         <small>Selecciona un contacto de tipo Vendedor.</small>
                     </label>
                 </div>
-                <p class="section-subtitle" data-salesperson-help <?= $isClient ? 'hidden' : '' ?>>La asignación de vendedor está disponible para contactos de tipo Cliente.</p>
-                <?php if (! $page['salespeople']): ?><p class="section-subtitle">Para asignar un vendedor, crea primero un contacto de tipo Vendedor.</p><?php endif; ?>
+                <p class="section-subtitle" data-waiter-help <?= ! $isWaiter ? 'hidden' : '' ?>>Este mesero se elige al atender una mesa en Restaurante. Al cobrar, la venta y la factura quedan a su nombre. Para que vea sus mesas en su propio equipo, enlázalo a su usuario en Ajustes → Usuarios → Contacto.</p>
+                <p class="section-subtitle" data-salesperson-help <?= $isClient || $isWaiter ? 'hidden' : '' ?>>La asignación de vendedor está disponible para contactos de tipo Cliente.</p>
+                <?php if (! $page['salespeople']): ?><p class="section-subtitle" data-no-salesperson-help <?= $isWaiter ? 'hidden' : '' ?>>Para asignar un vendedor, crea primero un contacto de tipo Vendedor.</p><?php endif; ?>
             </section>
             <section class="notebook-page" id="page-accounting" data-notebook-page aria-labelledby="tab-accounting">
                 <h2 class="notebook-page-title">Contabilidad</h2>

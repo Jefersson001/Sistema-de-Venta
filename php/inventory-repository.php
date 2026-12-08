@@ -34,7 +34,9 @@ function validateInventoryStorage(string $section, array $input, array $warehous
     if ($section === 'locations') {
         $original = inventoryCategoryRecord($locations, $id);
         $location_type = $input['location_type'] ?? ($original['location_type'] ?? 'internal');
-        if (! is_string($location_type) || ! in_array($location_type, ['internal', 'customer', 'supplier'], true)) { $errors[] = 'Selecciona un tipo de ubicación válido.'; $location_type = 'internal'; }
+        // 'inventory' (Pérdidas de inventario) is a system location: it can be renamed, never created or retyped.
+        $allowedTypes = ($original['location_type'] ?? '') === 'inventory' ? ['inventory'] : ['internal', 'customer', 'supplier'];
+        if (! is_string($location_type) || ! in_array($location_type, $allowedTypes, true)) { $errors[] = 'Selecciona un tipo de ubicación válido.'; $location_type = 'internal'; }
         $data['location_type'] = $location_type;
         $warehouse = $location_type === 'internal' ? inventoryId($input['warehouse_id'] ?? null) : null;
         $parent = inventoryId($input['parent_id'] ?? null);
@@ -135,7 +137,10 @@ function validateInventoryProduct(array $input, array $categories = [], array $p
         }
     }
     $data['product_type']=$input['product_type']??'goods'; $data['invoice_policy']=$input['invoice_policy']??'delivered';
-    if(!in_array($data['product_type'],['goods','service'],true))$errors[]='Selecciona Mercancía o Servicio.';
+    // «Consumible» is stored as goods without stock control; only an explicit type changes that flag.
+    if($data['product_type']==='consumable'){$data['product_type']='goods';$data['consumable']=1;}
+    elseif(array_key_exists('product_type',$input))$data['consumable']=0;
+    if(!in_array($data['product_type'],['goods','service'],true))$errors[]='Selecciona Mercancía almacenable, Consumible o Servicio.';
     if(!in_array($data['invoice_policy'],['ordered','delivered'],true))$errors[]='Selecciona una política de facturación válida.';
     if(isset($input['cost_price'])&&!is_string($input['cost_price']))$errors[]='Indica un costo numérico válido.';
     $cost=is_string($input['cost_price']??null)?str_replace(',','.',trim($input['cost_price'])):'0';
@@ -156,6 +161,10 @@ function validateInventoryProduct(array $input, array $categories = [], array $p
         $commission=productCommissionUnit($data['sale_price'],$type,$value)??'0.00';
         if (bccomp(bcadd($data['sale_price'],$commission,2),'9999999999.99',2)>0) $errors[]='El precio para vendedor supera el máximo permitido.';
     }
+    foreach(['uom_id','purchase_uom_id'] as $field)if(array_key_exists($field,$input)){
+        $data[$field]=inventoryId($input[$field]);
+        if($input[$field]!==null&&$input[$field]!==''&&!$data[$field])$errors[]=$field==='uom_id'?'Selecciona una unidad de medida válida.':'Selecciona una unidad de compra válida.';
+    }
     if(array_key_exists('parent_product_id',$input)){
         $data['parent_product_id']=inventoryId($input['parent_product_id']);
         if($input['parent_product_id']!==null&&$input['parent_product_id']!==''&&!$data['parent_product_id'])$errors[]='Selecciona un producto principal válido.';
@@ -168,7 +177,7 @@ function validateInventoryProduct(array $input, array $categories = [], array $p
 function inventoryProductRevision(array $record,array $suppliers): string
 {
     $snapshot=[];
-    foreach(['id','name','sale_enabled','purchase_enabled','sale_price','category_id','purchase_tax_id','sale_tax_id','product_type','invoice_policy','cost_price','currency_code','commission_type','commission_value','parent_product_id'] as $field)$snapshot[$field]=isset($record[$field])?(string)$record[$field]:null;
+    foreach(['id','name','sale_enabled','purchase_enabled','sale_price','category_id','purchase_tax_id','sale_tax_id','product_type','consumable','invoice_policy','cost_price','currency_code','commission_type','commission_value','parent_product_id','uom_id','purchase_uom_id'] as $field)$snapshot[$field]=isset($record[$field])?(string)$record[$field]:null;
     foreach(inventoryProductDetailFields() as $field=>$label)$snapshot[$field]=isset($record[$field])?(string)$record[$field]:null;
     foreach(['tracking_mode','expiration_enabled','expiration_days','alert_days','removal_days','best_before_days'] as $field)$snapshot[$field]=isset($record[$field])?(string)$record[$field]:null;
     $prices=[];foreach($suppliers as $row)$prices[(int)$row['supplier_id']]=(string)$row['price'];ksort($prices,SORT_NUMERIC);
@@ -187,7 +196,8 @@ function saveInventoryProduct(PDO $db, array $data, ?int $id,?string $expectedRe
     if($id&&$parent!=($old['parent_product_id']??null))throw new InvalidArgumentException('No puedes cambiar el producto principal de un producto ya creado.');
     if($parent){
         if($id===(int)$parent)throw new InvalidArgumentException('Una variante no puede ser su propio producto principal.');
-        inventoryProductParent($db,(int)$parent,true);
+        $parentRow=inventoryProductParent($db,(int)$parent,true);
+        if(!$id)inventoryGuardFirstVariant($db,$parentRow);
     }
     if($id){
         $q=$db->prepare('SELECT * FROM inventory_products WHERE id=? FOR UPDATE');$q->execute([$id]);$current=$q->fetch();if(!$current)throw new InvalidArgumentException('El producto ya no está disponible.');
@@ -199,7 +209,22 @@ function saveInventoryProduct(PDO $db, array $data, ?int $id,?string $expectedRe
     [$details,$detailErrors]=validateInventoryProductDetails($data);
     if($detailErrors)throw new InvalidArgumentException(implode(' ',$detailErrors));
     foreach(inventoryProductDetailFields() as $field=>$label)$data[$field]=array_key_exists($field,$details)?$details[$field]:($current[$field]??null);
+    $data['consumable']=$data['product_type']==='goods'?(int)($data['consumable']??$current['consumable']??0):0;
     trackingGuardProduct($db,$data,$current??null);
+    if($data['consumable']&&$data['tracking_mode']!=='none')throw new InvalidArgumentException('Un consumible no lleva lotes ni números de serie. Usa Mercancía almacenable para controlarlos.');
+    require_once __DIR__.'/inventory-uom.php';
+    $uomId=array_key_exists('uom_id',$data)&&$data['uom_id']?(int)$data['uom_id']:(int)($current['uom_id']??0);
+    if(!$uomId)$uomId=inventoryEnsureUoms($db);
+    $purchaseUomId=array_key_exists('purchase_uom_id',$data)?$data['purchase_uom_id']:($current['purchase_uom_id']??null);
+    if($id&&$current['uom_id']&&(int)$current['uom_id']!==$uomId){
+        $q=$db->prepare('SELECT (SELECT COUNT(*) FROM inventory_operation_lines WHERE product_id=?)+(SELECT COUNT(*) FROM purchase_order_lines WHERE product_id=?)+(SELECT COUNT(*) FROM inventory_stock WHERE product_id=? AND quantity<>0)');$q->execute([$id,$id,$id]);
+        if($q->fetchColumn())throw new InvalidArgumentException('El producto ya tiene movimientos o compras: no se puede cambiar su unidad de medida. Crea un producto nuevo con la unidad correcta.');
+    }
+    [$data['uom_id'],$data['purchase_uom_id']]=inventoryValidateProductUoms($db,$uomId,$purchaseUomId?(int)$purchaseUomId:null);
+    if($id&&(string)($current['purchase_uom_id']??'')!==(string)($data['purchase_uom_id']??'')){
+        $q=$db->prepare("SELECT COUNT(*) FROM purchase_order_lines l JOIN purchase_orders o ON o.id=l.order_id WHERE l.product_id=? AND o.status='draft'");$q->execute([$id]);
+        if($q->fetchColumn())throw new InvalidArgumentException('Hay solicitudes de cotización en borrador con este producto. Confírmalas o cancélalas antes de cambiar la unidad de compra.');
+    }
     if ($id && $data['product_type']==='service') {
         $q=$db->prepare('SELECT COUNT(*) FROM inventory_operation_lines WHERE product_id=?');$q->execute([$id]);
         if($q->fetchColumn())throw new InvalidArgumentException('Un producto con movimientos de inventario debe conservar el tipo Mercancía.');
@@ -207,12 +232,12 @@ function saveInventoryProduct(PDO $db, array $data, ?int $id,?string $expectedRe
     if ($id) {
         $data['id'] = $id;
         $sql = 'UPDATE inventory_products SET name = :name, sale_enabled = :sale_enabled, purchase_enabled = :purchase_enabled,
-            sale_price = :sale_price, category_id = :category_id, purchase_tax_id = :purchase_tax_id, sale_tax_id = :sale_tax_id, product_type=:product_type, invoice_policy=:invoice_policy, cost_price=:cost_price, currency_code=:currency_code, commission_type=:commission_type, commission_value=:commission_value, parent_product_id=:parent_product_id,
+            sale_price = :sale_price, category_id = :category_id, purchase_tax_id = :purchase_tax_id, sale_tax_id = :sale_tax_id, product_type=:product_type, consumable=:consumable, invoice_policy=:invoice_policy, cost_price=:cost_price, currency_code=:currency_code, commission_type=:commission_type, commission_value=:commission_value, parent_product_id=:parent_product_id,uom_id=:uom_id,purchase_uom_id=:purchase_uom_id,
             barcode=:barcode,color=:color,weight_kg=:weight_kg,width_cm=:width_cm,height_cm=:height_cm,depth_cm=:depth_cm,
             tracking_mode=:tracking_mode,expiration_enabled=:expiration_enabled,expiration_days=:expiration_days,alert_days=:alert_days,removal_days=:removal_days,best_before_days=:best_before_days WHERE id = :id';
     } else {
-        $sql = 'INSERT INTO inventory_products (name, sale_enabled, purchase_enabled, sale_price, category_id, purchase_tax_id, sale_tax_id, product_type, invoice_policy, cost_price, currency_code,commission_type,commission_value,parent_product_id,barcode,color,weight_kg,width_cm,height_cm,depth_cm,tracking_mode,expiration_enabled,expiration_days,alert_days,removal_days,best_before_days)
-            VALUES (:name, :sale_enabled, :purchase_enabled, :sale_price, :category_id, :purchase_tax_id, :sale_tax_id, :product_type, :invoice_policy, :cost_price, :currency_code,:commission_type,:commission_value,:parent_product_id,:barcode,:color,:weight_kg,:width_cm,:height_cm,:depth_cm,:tracking_mode,:expiration_enabled,:expiration_days,:alert_days,:removal_days,:best_before_days)';
+        $sql = 'INSERT INTO inventory_products (name, sale_enabled, purchase_enabled, sale_price, category_id, purchase_tax_id, sale_tax_id, product_type, consumable, invoice_policy, cost_price, currency_code,commission_type,commission_value,parent_product_id,uom_id,purchase_uom_id,barcode,color,weight_kg,width_cm,height_cm,depth_cm,tracking_mode,expiration_enabled,expiration_days,alert_days,removal_days,best_before_days)
+            VALUES (:name, :sale_enabled, :purchase_enabled, :sale_price, :category_id, :purchase_tax_id, :sale_tax_id, :product_type, :consumable, :invoice_policy, :cost_price, :currency_code,:commission_type,:commission_value,:parent_product_id,:uom_id,:purchase_uom_id,:barcode,:color,:weight_kg,:width_cm,:height_cm,:depth_cm,:tracking_mode,:expiration_enabled,:expiration_days,:alert_days,:removal_days,:best_before_days)';
     }
     $db->prepare($sql)->execute($data);
     $saved=$id??(int)$db->lastInsertId();if($ownTransaction)$db->commit();return $saved;

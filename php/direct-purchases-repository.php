@@ -1,9 +1,10 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/direct-sales-repository.php';
+require_once __DIR__.'/direct-purchases-operations.php';
 
 function directPurchaseCatalogs(CompanyConnection $db): array {
-    $catalogs=loadPurchaseCatalogs($db,null);
+    $catalogs=loadPurchaseCatalogs($db,null,false);
     // A purchase always belongs to the active company, even in a consolidated view.
     foreach(['customers'=>'contacts','products'=>'inventory_products','terms'=>'accounting_payment_terms','taxes'=>'business_taxes'] as $key=>$table){
         $q=$db->prepare("SELECT id FROM $table WHERE company_id=?");$q->execute([companyActiveId()]);$ids=array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN));
@@ -44,7 +45,7 @@ function directPurchaseCheckout(CompanyConnection $db,array $input): int {
         [$data,$lines,$errors]=validatePurchaseOrder($post,$catalogs,null);
         if($errors||!$lines)throw new InvalidArgumentException(implode(' ',$errors)?:'El carrito está vacío.');
         $db->prepare('INSERT INTO direct_purchase_checkouts(request_key,payload_hash) VALUES(?,?)')->execute([$key,$hash]);$checkout=(int)$db->lastInsertId();
-        $purchase=savePurchaseOrder($db,$data,$lines,null,null);transitionPurchaseOrder($db,$purchase,1,'purchase');
+        $purchase=savePurchaseOrder($db,$data,$lines,null,null,false);transitionPurchaseOrder($db,$purchase,1,'purchase');
         $operation=null;
         if(array_filter($lines,static fn($line)=>$line['product_type']==='goods')){
             $operation=createLinkedStockOperation($db,'purchase',$purchase);

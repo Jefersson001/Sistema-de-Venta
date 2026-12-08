@@ -1,0 +1,18 @@
+.customer-receivables { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 16px; margin:0 0 16px; padding:12px 16px; border:1px solid var(--k-line); border-left:3px solid #d2911c; border-radius:10px; background:var(--k-surface); color:var(--k-text); font-size:13px; }
+.customer-receivables[hidden] { display:none!important; }
+.customer-receivables-heading { display:flex; align-items:center; flex-wrap:wrap; gap:6px 16px; }
+.customer-receivables-heading>span { font-weight:700; }
+.customer-receivables details { min-width:0; max-width:100%; }
+.customer-receivables details[open] { flex-basis:100%; }
+.customer-receivables summary { cursor:pointer; color:var(--k-muted); }
+.customer-receivables ul { max-height:240px; overflow:auto; padding:0; margin:8px 0; list-style:none; }
+.customer-receivables li { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0; border-top:1px solid var(--k-line); }
+.customer-receivables li>a { min-width:0; overflow-wrap:anywhere; }
+.customer-receivables li>span { font-weight:600; text-align:right; }
+.customer-receivables li small { display:block; color:var(--k-muted); font-weight:400; }
+.customer-debt-dialog { width:min(460px,calc(100% - 28px)); max-height:85dvh; overflow:auto; box-sizing:border-box; margin:auto; padding:24px; border:1px solid var(--k-line); border-radius:16px; background:var(--k-surface); color:var(--k-text); box-shadow:0 20px 60px #0003; }
+.customer-debt-dialog::backdrop { background:#11182780; }
+.customer-debt-dialog h2 { font-size:20px; margin:0 0 14px; }
+.customer-debt-dialog p { line-height:1.6; overflow-wrap:anywhere; }
+.customer-debt-dialog-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-top:20px; }
+@media(max-width:600px){.customer-receivables { padding:12px; }.customer-receivables-heading { align-items:flex-start; flex-direction:column; gap:4px; }.customer-debt-dialog { padding:20px; }.customer-debt-dialog-actions .contact-button { flex:1; }}

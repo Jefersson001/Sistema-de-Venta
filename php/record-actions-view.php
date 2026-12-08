@@ -2,10 +2,30 @@
 declare(strict_types=1);
 require_once __DIR__.'/record-actions.php';
 
+/** Product label actions in «⚙ Opciones»: one product from its form, the selection from the list. */
+function recordLabelActions(DOMDocument $dom,DOMElement $options,string $current,?int $id): void
+{
+    $url=authBasePath().'/modules/inventario/etiquetas.php?';$first=$options->firstChild;
+    if($id){
+        $link=$dom->createElement('a','Imprimir código de barras');$link->setAttribute('href',$url.http_build_query(['ids'=>[$id],'source'=>$current]));$link->setAttribute('data-print-labels','');
+        $options->insertBefore($link,$first);return;
+    }
+    $print=$dom->createElement('a','Imprimir etiquetas');$print->setAttribute('href',$url.http_build_query(['source'=>$current]));
+    $print->setAttribute('data-record-selection','');$print->setAttribute('data-record-selection-empty','Selecciona los productos cuyas etiquetas deseas imprimir.');
+    $options->insertBefore($print,$first);
+    if(permissionHas('inventario.products','edit')){
+        $generate=$dom->createElement('a','Generar códigos de barras');$generate->setAttribute('href',$url.http_build_query(['action'=>'generate','source'=>$current]));
+        $generate->setAttribute('data-record-selection','');$generate->setAttribute('data-record-selection-empty','Selecciona los productos a los que deseas generar código.');
+    }else{$generate=$dom->createElement('span','Generar códigos de barras');$generate->setAttribute('aria-disabled','true');$generate->setAttribute('title','Tu grupo no permite editar productos.');}
+    $options->insertBefore($generate,$first);
+}
+
 function recordDecorateView(DOMDocument $dom,DOMXPath $xpath,string $current,array $m,DOMElement $options,DOMElement $toolbar): void
 {
     parse_str(parse_url($current,PHP_URL_QUERY)??'',$filters);$id=accessId($filters['id']??null);$new=isset($filters['new'])&&!$id;
     $base=authBasePath().'/acciones.php?';
+    $labels=in_array($m['key'],['products','variants'],true)&&!$new;
+    if($labels)recordLabelActions($dom,$options,$current,$id);
     if($id&&in_array($m['save'],['sale_orders','purchase_orders','operations','invoices'],true)){
         $link=$dom->createElement('a','Imprimir / Guardar PDF');$link->setAttribute('href',$base.http_build_query(['source'=>$current,'action'=>'print']));$options->insertBefore($link,$options->firstChild);
         if($m['save']==='invoices'){$ticket=$dom->createElement('a','Imprimir ticket');$ticket->setAttribute('href',$base.http_build_query(['source'=>$current,'action'=>'print','format'=>'ticket']));$options->insertBefore($ticket,$link->nextSibling);}
@@ -44,7 +64,7 @@ function recordDecorateView(DOMDocument $dom,DOMXPath $xpath,string $current,arr
             if($neighbor)$link->setAttribute('href',recordFormUrl($current,(int)$neighbor));else $link->setAttribute('aria-disabled','true');$nav->appendChild($link);
         }
         $toolbar->appendChild($nav);
-    }elseif(recordActionSupported($m,'delete')&&permissionHas($m['resource'],recordActionPermission($m,'delete'))&&(!$m['admin']||permissionUser()['administrator'])){
+    }elseif($labels||(recordActionSupported($m,'delete')&&permissionHas($m['resource'],recordActionPermission($m,'delete'))&&(!$m['admin']||permissionUser()['administrator']))){
         $table=$xpath->query('//main//table[contains(concat(" ",normalize-space(@class)," ")," contact-table ")]')->item(0);
         if($table){
             $header=$xpath->query('.//thead/tr',$table)->item(0);

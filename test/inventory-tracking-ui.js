@@ -32,6 +32,10 @@ const {spawn} = require('node:child_process');
             await evaluate('document.querySelector("[name=login]").value='+JSON.stringify(username)+';document.querySelector("[name=password]").value='+JSON.stringify(password)+';document.querySelector("form").requestSubmit()');
             await until('!location.pathname.endsWith("/login.php")');
             await call('Page.navigate',{url:base+'/index.php'});await until('document.readyState==="complete"&&!!document.querySelector("[data-navigation-search]")');
+            // The fixtures live in company 1. Login picks the first company by name, and the
+            // PHP test adds a foreign company that may sort first, so select company 1 explicitly.
+            await evaluate('(async()=>{const f=document.querySelector("[data-company-selector]");if(!f)return;const d=new FormData();d.append("csrf",f.elements.csrf.value);d.append("next",f.elements.next.value);d.append("active_company","1");d.append("companies[]","1");try{await fetch(f.action,{method:"POST",body:d,credentials:"same-origin"});}catch(_){/* multi-company.js reports the scope change; the selection is already saved */}})()');
+            await call('Page.navigate',{url:base+'/index.php'});await until('document.readyState==="complete"&&!!document.querySelector("[data-navigation-search]")');
         }
         const search=query=>evaluate('(()=>{const i=document.querySelector("[data-module-search]");i.focus();i.value='+JSON.stringify(query)+';i.dispatchEvent(new Event("input",{bubbles:true}));})()');
         const paths=()=>evaluate('[...document.querySelectorAll(".navigation-search-result small")].map(e=>e.textContent)');

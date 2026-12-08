@@ -26,7 +26,7 @@ En **Inventario → Configuración → Categorías**, marcar **Es para restauran
 
 La primera fila muestra exclusivamente las principales marcadas, incluso si todavía no tienen productos. Al elegir una aparecen sus subcategorías; si tienen más niveles, se despliegan al seleccionarlas. Una categoría incluye sus productos directos y los de todas sus descendientes. **Todos** se limita a estas familias: las categorías principales sin marcar y los productos sin categoría no se ofrecen en Restaurante. El servidor también rechaza agregar productos ajenos a las familias habilitadas. Desmarcar una principal retira su familia de la carta sin borrar pedidos que ya estuvieran guardados.
 
-La instalación agrega `inventory_categories.restaurant_enabled` con valor inicial cero, sin marcar categorías existentes automáticamente. El instalador `php/install-restaurant.php` aplica la ampliación con respaldo previo; no usar el instalador antiguo de Inventario para resembrar una base multiempresa. La casilla también se conserva en la importación/exportación de categorías. Reubicar una categoría como subcategoría elimina su marca propia y pasa a depender de la principal.
+La instalación agrega `inventory_categories.restaurant_enabled` con valor inicial cero, sin marcar categorías existentes automáticamente. Forma parte del esquema que crean la instalación inicial y las migraciones; no usar el instalador antiguo de Inventario para resembrar una base multiempresa. La casilla también se conserva en la importación/exportación de categorías. Reubicar una categoría como subcategoría elimina su marca propia y pasa a depender de la principal.
 
 La búsqueda por nombre se combina con la categoría elegida. La selección se conserva al cambiar de mesa durante la sesión y dentro de la misma selección de empresas. El filtro no modifica productos ni existencias.
 
@@ -36,6 +36,18 @@ Permisos para facturar y cobrar desde Restaurante: **Facturar** y **Cobrar** en 
 
 Prueba del circuito rápido: `php test/restaurant-pos.php`. Cubre precio histórico, reintentos, borradores sin movimientos, pagos combinados y vuelto, reparto por productos con impuestos y cantidades fraccionadas, protección de comprobantes, existencias y rollback completo. Con navegador CDP temporal, `php test/restaurant-pos.php <carpeta-de-capturas>` también comprueba el cobro en escritorio y móvil y genera un PDF de prueba.
 
+## Meseros
+
+Los meseros son contactos de tipo **Mesero** (Contactos → Nuevo → Tipo: Mesero). No necesitan usuario ni clave: la cajera puede tomar el pedido y asignarlo a cualquier mesero activo.
+
+- **Al abrir una mesa:** en la carta de una mesa libre aparece el selector **Mesero**. Si el usuario está enlazado a un contacto Mesero (Ajustes → Usuarios → Contacto), se propone ese. «Sin mesero» deja la cuenta a nombre del usuario que la abrió, como antes.
+- **Cambiar mesero:** Opciones de mesa → **Asignar mesero** o **Cambiar mesero**, con motivo opcional. El cambio queda en el historial.
+- **Venta y factura:** al cobrar, el mesero queda como vendedor de la venta y la factura. Así aparece en Ventas, en las comisiones y en los informes por vendedor.
+- **Mapa y cuentas:** la mesa muestra el nombre del mesero, o el del usuario si no tiene mesero.
+- **Permisos «Propios»:** un usuario enlazado a un contacto Mesero ve y atiende las mesas que abrió y también las asignadas a su contacto. Con ese alcance solo puede elegirse a sí mismo.
+
+La migración `20261208150249_mesero_restaurante.php` agrega el tipo de contacto Mesero y la columna opcional `restaurant_accounts.waiter_contact_id`. Las cuentas anteriores quedan sin mesero de contactos. Prueba: `php test/restaurant-waiters.php`.
+
 ## Base de mesas y cuentas
 
 Disponible: configuración de áreas y mesas, mapa por áreas, estados libre/ocupada/reservada/por limpiar, apertura de cuentas con mesero y comensales, traslado de cuenta, unión de mesas libres, separación, cierre sin consumo e historial con usuario y motivo. El mapa y los formularios se adaptan a dispositivos móviles.
@@ -44,15 +56,9 @@ El cierre sin consumo descarta los productos del borrador y cierra la atención 
 
 ## Instalación
 
-Requiere la aplicación existente y su esquema multiempresa, PHP con PDO MySQL, BCMath, DOM y mbstring, y MariaDB con permisos para crear tablas y triggers. Ejecutar la migración con la aplicación en mantenimiento, sin escrituras concurrentes. No usar los instaladores antiguos para resembrar datos.
+Las tablas del restaurante forman parte del esquema inicial (`php/install-fresh.php`) y de la migración base. Los cambios posteriores llegan como migraciones versionadas en `php/migrations/versioned/`, que Dokploy aplica al arrancar el contenedor (`scripts/start-dokploy.sh`). No se necesita un instalador aparte ni reconstruir la base.
 
-```powershell
-& C:\xampp\php\php.exe php/install-restaurant.php
-```
-
-El instalador crea primero un respaldo completo en `php/backups/before-restaurant-*.sql`, incluido el esquema, datos y triggers. Si el respaldo falla, no inicia la migración. La ruta del ejecutable `mysqldump` sigue la distribución XAMPP actual. No se imprimen las credenciales. En otro sistema operativo debe ajustarse la ubicación de ese ejecutable antes de instalar.
-
-La instalación es repetible y no inserta áreas, mesas, cuentas ni usuarios de ejemplo. Registra las tablas empresariales y sus restricciones de aislamiento, incluidos el pedido editable y su enlace a venta/factura. Agrega los permisos nuevos al grupo de sistema Administrador cuando se instalan por primera vez; repetirla no restaura permisos que se hayan retirado intencionadamente.
+La instalación no inserta áreas, mesas, cuentas ni usuarios de ejemplo. Registra las tablas empresariales y sus restricciones de aislamiento, incluidos el pedido editable y su enlace a venta/factura. Los permisos del restaurante se agregan al grupo de sistema Administrador cuando se instalan por primera vez.
 
 La configuración detallada de áreas y mesas sigue disponible para distribuirlas por salones o terrazas. Las columnas 1–6 y filas 1–20 indican la distribución del mapa en escritorio; en pantallas pequeñas las mesas se reorganizan en tarjetas legibles. No se permite superponer mesas activas en una posición.
 
@@ -79,29 +85,22 @@ La gestión de mesas por sí sola no modifica precios, inventario, facturas ni p
 ## Pruebas
 
 ```powershell
-& C:\xampp\php\php.exe test/restaurant.php
+& C:\xampp\php\php.exe test/restaurant-pos.php
+& C:\xampp\php\php.exe test/restaurant-waiters.php
 & C:\xampp\php\php.exe test/role-workflows.php
 & C:\xampp\php\php.exe test/multi-company.php
 ```
 
-Las pruebas usan una base y cuentas temporales. La prueba del restaurante cubre migración repetida, validación y versiones, estados y capacidad, apertura concurrente con claves distintas, reintento concurrente con la misma clave, permisos propios sin contacto vendedor, acceso HTTP, CSRF y contexto de empresa obsoleto.
+Las pruebas usan una base y cuentas temporales. `restaurant-pos.php` cubre el circuito de pedido y cobro; `restaurant-waiters.php`, los meseros (tipo de contacto, asignación, cambio, venta/factura, alcance «Propios» y pantallas).
 
 Para revisar también escritorio y móvil, iniciar Chrome con un perfil temporal y puerto de depuración 9337 y ejecutar:
 
 ```powershell
-& C:\xampp\php\php.exe test/restaurant.php "$env:TEMP/nexo-restaurant-review/screenshots"
+& C:\xampp\php\php.exe test/restaurant-pos.php "$env:TEMP/nexo-restaurant-review/screenshots"
 ```
 
-`test/restaurant-ui.js` utiliza las vistas reales generadas por HTTP en la base temporal, con recursos locales incrustados. Comprueba filtros, controles y ausencia de desbordamiento horizontal a 1440 y 390 píxeles, y guarda capturas. `NEXO_CDP_PORT` permite elegir otro puerto. Eliminar el perfil temporal al terminar su uso no afecta perfiles habituales del navegador.
+`test/restaurant-ui.js` utiliza las vistas reales generadas por HTTP en la base temporal, con recursos locales incrustados. Comprueba controles y ausencia de desbordamiento horizontal a 1440 y 390 píxeles, y guarda capturas. `NEXO_CDP_PORT` permite elegir otro puerto.
 
 ## Recuperación
 
-MariaDB no revierte DDL mediante una transacción. Ante un fallo de instalación, mantener la aplicación en mantenimiento, conservar el respaldo y corregir la causa antes de repetir la migración. Ensayar restauraciones en una base separada y verificar las tablas, triggers y totales antes de sustituir la base operativa.
-
-Solo una instalación completamente vacía admite:
-
-```powershell
-& C:\xampp\php\php.exe php/install-restaurant.php --rollback-empty
-```
-
-Ese comando respalda primero y comprueba todas las tablas antes de retirarlas. Si existe cualquier registro, se niega a eliminarlo. Conserva los permisos de grupos; retirar código o permisos se administra por separado. No es un procedimiento para eliminar un restaurante que ya ha operado.
+MariaDB no revierte DDL mediante una transacción. Las migraciones del restaurante son repetibles: ante un fallo, corregir la causa y volver a arrancar, sin restaurar respaldos para cambios ordinarios. Ensayar cualquier restauración en una base separada antes de sustituir la base operativa.

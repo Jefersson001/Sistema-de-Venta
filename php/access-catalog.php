@@ -45,12 +45,13 @@ function accessResources(): array
         ['restaurante','configuration','Áreas y mesas del restaurante','read,configure',false],
         ['compras','orders','Solicitudes y órdenes de compra','read,create,edit,send,confirm,cancel,create_receipt,create_invoice',false],
         ['compras','configuration','Impuestos de compra','read,configure',false],
-        ['compra_directa','purchases','Compras directas','read,create',false],
+        ['compra_directa','purchases','Compras directas','read,create,register_payment,return',false],
         ['inventario','products','Productos y variantes','read,create,edit,view_cost,set_commission',false],
         ['inventario','lots','Lotes y números de serie','read,create,edit',false],
         ['inventario','deliveries','Entregas','read,create,edit,confirm,reserve,validate,cancel,return,create_invoice,send',true],
-        ['inventario','receipts','Recepciones','read,create,edit,confirm,reserve,validate,cancel,return,create_invoice',false],
+        ['inventario','receipts','Recepciones','read,create,edit,confirm,reserve,validate,cancel,return,create_invoice,send',false],
         ['inventario','internal','Movimientos internos','read,create,edit,confirm,reserve,validate,cancel',false],
+        ['inventario','adjustments','Ajustes de inventario (conteo físico)','read,create,edit,validate,cancel',false],
         ['inventario','stock','Existencias por ubicación','read',false],
         ['inventario','movements','Historial de movimientos','read',false],
         ['inventario','configuration','Categorías, almacenes y ubicaciones','read,configure',false],
@@ -92,7 +93,7 @@ function accessResourceHelp(string $resource): string
 {
     return match($resource){
         'venta_directa.sales'=>'Consultar permite revisar ventas realizadas. Crear es exclusivo para operar desde el contacto vendedor propio y genera orden, entrega y factura, sin confirmar cobros. Administrador no incluye Crear; puede agregarse expresamente mediante un grupo vendedor.',
-        'compra_directa.purchases'=>'Consultar muestra compras directas de la empresa activa. Crear confirma orden, recepción física y factura del proveedor sin pagarla; requiere crear y confirmar órdenes de compra, generar recepción/factura y consultar costos. Permite completar recepción y registrar factura desde este flujo en un paso.',
+        'compra_directa.purchases'=>'Consultar muestra compras directas de la empresa activa. Crear confirma orden, recepción física y factura del proveedor sin pagarla; requiere crear y confirmar órdenes de compra, generar recepción/factura y consultar costos. Registrar pago requiere además ese permiso en facturas de proveedor. Devolver requiere crear y confirmar notas de crédito, y devolver y validar recepciones. Los pagos quedan en proceso; las devoluciones no generan reembolsos automáticos.',
         'venta_directa.stock'=>'Consulta independiente del inventario para abastecimiento, sin ser vendedor. Incluye solo almacenes de la empresa activa no asignados a contactos vendedores, con reservas y disponibilidad. Se requiere también para aprobar solicitudes.',
         'venta_directa.requests'=>'Crear solicita mercancía o retorno de sobrantes sin mover stock. Aprobar con Todos autoriza cantidades y almacén central sin transferir ni reservar; Validar con Todos confirma la entrega o recepción física y genera la transferencia. Ambas requieren consultar inventario para abastecimiento. Cancelar con Propios cancela solicitudes propias; con Todos permite rechazarlas con motivo.',
         'venta_directa.returns'=>'Crear solicita devolución de una venta propia sin modificar documentos. Confirmar con Todos recibe las cantidades y registra devolución de inventario y nota de crédito vinculadas, sin reembolso automático. Cancelar con Todos rechaza la solicitud.',
@@ -185,7 +186,7 @@ function accessInitialGroups(): array
             'contactos.contacts'=>['all','read'], 'inventario.products'=>['all','read,create,edit'],
             'inventario.deliveries'=>['all','read,create,edit,confirm,reserve,validate,cancel,return,send'],
             'inventario.receipts'=>['all','read,create,edit,confirm,reserve,validate,cancel,return'],
-            'inventario.internal'=>['all','*'],'inventario.stock'=>['all','read'],
+            'inventario.internal'=>['all','*'],'inventario.adjustments'=>['all','*'],'inventario.stock'=>['all','read'],
             'inventario.movements'=>['all','read'],'inventario.configuration'=>['all','read,configure'],
         ]],
         'accounting'=>['Contabilidad','Facturas, cobros, pagos, Tesorería y pagos de comisiones.',[
@@ -202,7 +203,7 @@ function accessInitialGroups(): array
             'dashboard.business'=>['all','read'],'dashboard.inventory'=>['all','read'],'dashboard.tasks'=>['all','read'],
             'contactos.contacts'=>['all','read'],'ventas.orders'=>['all','read'],'compras.orders'=>['all','read'],
             'inventario.products'=>['all','read'],'inventario.deliveries'=>['all','read'],'inventario.receipts'=>['all','read'],
-            'inventario.internal'=>['all','read'],'inventario.stock'=>['all','read'],'inventario.movements'=>['all','read'],
+            'inventario.internal'=>['all','read'],'inventario.adjustments'=>['all','read'],'inventario.stock'=>['all','read'],'inventario.movements'=>['all','read'],
         ]],
     ];
     $resources=accessResources(); $result=[];

@@ -24,7 +24,7 @@ function renderSalesCommissionPayments(): void
         $page['view'] = $id ? 'form' : (isset($_GET['new']) ? 'new' : 'list');
         $page['sellerId'] = salesId($_GET['seller_id']??null);
         $page['sellers'] = $db->query("SELECT c.id,c.name FROM contacts c JOIN contact_types t ON t.id=c.type_id
-            WHERE t.system_key='salesperson' OR EXISTS(SELECT 1 FROM accounting_invoices i WHERE i.salesperson_id=c.id)
+            WHERE t.system_key IN ('salesperson','waiter') OR EXISTS(SELECT 1 FROM accounting_invoices i WHERE i.salesperson_id=c.id)
             ORDER BY c.name,c.id")->fetchAll();
         if(permissionScope('ventas.commission_payments')==='own')$page['sellers']=array_values(array_filter($page['sellers'],static fn($r)=>in_array((int)$r['id'],permissionContacts(),true)));
         if ($page['sellerId']) {

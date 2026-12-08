@@ -31,7 +31,7 @@ function companyResourceTable(string $resource): ?string
         'venta_directa.sales'=>'direct_sale_checkouts','venta_directa.requests'=>'direct_stock_requests',
         'venta_directa.returns'=>'direct_sale_actions','venta_directa.closing'=>'direct_day_closings',
         'contactos.contacts'=>'contacts','inventario.products'=>'inventory_products',
-        'inventario.lots'=>'inventory_lots',
+        'inventario.lots'=>'inventory_lots','inventario.adjustments'=>'inventory_adjustments',
         'ventas.orders'=>'sales_quotations','compras.orders'=>'purchase_orders',
         'inventario.deliveries','inventario.receipts','inventario.internal'=>'inventory_operations',
         'contabilidad.customer_invoices','contabilidad.supplier_invoices','ventas.commissions'=>'accounting_invoices',
@@ -57,6 +57,8 @@ function companyTableLabel(string $table): string
         'accounting_treasury_entries'=>'Movimientos de tesorería','accounting_currencies'=>'Monedas',
         'accounting_currency_rates'=>'Tasas de cambio','accounting_currency_settings'=>'Configuración de monedas',
         'sales_commission_payments'=>'Pagos de comisiones','payment_proofs'=>'Comprobantes de pagos',
+        'inventory_adjustments'=>'Ajustes de inventario','inventory_adjustment_lines'=>'Líneas de ajustes de inventario',
+        'inventory_uoms'=>'Unidades de medida',
     ][$table]??'Registros adicionales';
 }
 
@@ -71,10 +73,10 @@ function companyRouteTable(string $path,array $query): ?string
     };
     return match($route){
         'restaurante/cuenta.php','restaurante/comprobante.php'=>'restaurant_accounts','restaurante/mesa.php'=>'restaurant_tables',
-        'contactos/index.php','contactos/archivo.php','contactos/direcciones.php'=>'contacts','inventario/index.php','inventario/variantes.php','ventas/producto.php'=>'inventory_products',
+        'contactos/index.php','contactos/archivo.php','contactos/direcciones.php'=>'contacts','inventario/index.php','inventario/variantes.php','inventario/etiquetas.php','ventas/producto.php'=>'inventory_products',
         'ventas/index.php'=>'sales_quotations','compras/index.php','compras/orden.php'=>'purchase_orders',
         'inventario/operaciones.php'=>'inventory_operations','contabilidad/index.php','ventas/comisiones.php'=>'accounting_invoices',
-        'inventario/lotes.php'=>'inventory_lots',
+        'inventario/lotes.php'=>'inventory_lots','inventario/ajustes.php'=>'inventory_adjustments','inventario/unidades.php'=>'inventory_uoms',
         'contabilidad/pagos.php'=>'accounting_payments','contabilidad/tesoreria.php'=>'accounting_treasury_documents',
         'ventas/pagos-comisiones.php'=>'sales_commission_payments',default=>null,
     };
