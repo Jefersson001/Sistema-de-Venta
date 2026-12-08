@@ -192,6 +192,7 @@ try{
     $noRate=$salePost;$noRate['request_key']=bin2hex(random_bytes(32));$noRate['lines_json']=json_encode([['product_id'=>$product,'quantity'=>'1']]);
     dsExpect($post('seller',$path,$noRate)[0]===422,'Se factura sin una tasa vigente.');bcvApplyPublication($db,['rate'=>'100.00','effective_date'=>commerceToday(),'source'=>'bcv']);
     $rowsBefore=$db->query('SELECT * FROM direct_stock_requests ORDER BY id')->fetchAll();$migration($db);dsExpect($rowsBefore===$db->query('SELECT * FROM direct_stock_requests ORDER BY id')->fetchAll(),'La migración repetida cambia solicitudes existentes.');
+    require __DIR__.'/customer-receivables-cases.php';
     if(in_array('--browser',$argv,true)){
         // Real stock fixtures exercise a large catalog without changing the checkout amounts.
         $db->exec('SET @nexo_company_id=1, @nexo_actor_id='.$admin);
@@ -202,7 +203,7 @@ try{
         }
         // A sellable product with a factory code but no stock at the seller location.
         $db->prepare("INSERT INTO inventory_products(name,sale_enabled,product_type,sale_price,currency_code,barcode) VALUES(?,1,'goods',1,'USD','7590000000024')")->execute(['ZZ '.$prefix.' sin stock']);
-        $env=getenv();$env['NEXO_TEST_BASE_URL']=$server['url'];$env['NEXO_TEST_LOGIN']=$logins['seller'];$env['NEXO_TEST_PASSWORD']=$password;$env['NEXO_DIRECT_CUSTOMER']=(string)$customer;$env['NEXO_DIRECT_PRODUCT']=(string)$product;$env['NEXO_DIRECT_SCAN_PRODUCT']=(string)$scanProduct;$env['NEXO_DIRECT_SERIAL_PRODUCT']=(string)$serialProduct;$env['NEXO_DIRECT_USED_KEY']=$salePost['request_key'];$env['NEXO_DIRECT_SALE']=(string)$cash;$env['NEXO_DIRECT_INVOICE']=(string)$cashRow['invoice_id'];
+        $env=getenv();$env['NEXO_TEST_BASE_URL']=$server['url'];$env['NEXO_TEST_LOGIN']=$logins['seller'];$env['NEXO_TEST_PASSWORD']=$password;$env['NEXO_DIRECT_CUSTOMER']=(string)$customer;$env['NEXO_DIRECT_PRODUCT']=(string)$product;$env['NEXO_DIRECT_SCAN_PRODUCT']=(string)$scanProduct;$env['NEXO_DIRECT_SERIAL_PRODUCT']=(string)$serialProduct;$env['NEXO_DIRECT_USED_KEY']=$salePost['request_key'];$env['NEXO_DIRECT_SALE']=(string)$cash;$env['NEXO_DIRECT_INVOICE']=(string)$cashRow['invoice_id'];$env['NEXO_DIRECT_ORDER']=(string)$cashRow['sale_id'];
         $process=proc_open(['node',__DIR__.'/direct-sales-ui.js'],[0=>['pipe','r'],1=>STDOUT,2=>STDERR],$pipes,dirname(__DIR__),$env,['bypass_shell'=>true,'create_new_console'=>false]);fclose($pipes[0]);if(proc_close($process)!==0)throw new RuntimeException('Falló la revisión del navegador.');
     }
     echo "PASS: venta directa de contado/crédito, documentos nativos, impuestos/comisiones, stock, pagos separados, reintentos, permisos, solicitud y transferencia parcial idempotente; migración conserva datos.\n";

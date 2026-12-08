@@ -21,6 +21,11 @@ const {spawn}=require('node:child_process');
         await call('Page.navigate',{url:base+'/login.php'});await until('document.readyState==="complete"&&!!document.querySelector("[name=login]")');
         await ev('document.querySelector("[name=login]").value='+JSON.stringify(login)+';document.querySelector("[name=password]").value='+JSON.stringify(password)+';document.querySelector("form").requestSubmit()');
         await until('!location.pathname.endsWith("/login.php")');
+        const normalOrderUrl=process.env.NEXO_DIRECT_ORDER?base+'/modules/ventas/index.php?id='+process.env.NEXO_DIRECT_ORDER:await ev(`fetch(${JSON.stringify(base+'/modules/contabilidad/index.php?type=customer&id='+process.env.NEXO_DIRECT_INVOICE)}).then(r=>r.text()).then(html=>{const d=new DOMParser().parseFromString(html,'text/html'),a=d.querySelector('a[href*="ventas/index.php?id="]');return new URL(a.getAttribute('href'),${JSON.stringify(base+'/modules/contabilidad/index.php')}).href;})`);
+        await call('Page.navigate',{url:normalOrderUrl});await until('document.readyState==="complete"&&!!document.querySelector("[data-quotation-form]")');
+        await ev('document.querySelector("[data-quotation-customer]").value='+JSON.stringify(process.env.NEXO_DIRECT_CUSTOMER)+';document.querySelector("[data-quotation-customer]").dispatchEvent(new Event("change",{bubbles:true}))');
+        await until('!document.querySelector("[data-customer-receivables]").hidden&&document.querySelector("[data-receivables-invoices] li")');
+        for(const width of [390,1440]){await call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});await ev('document.querySelector("[data-receivables-details]").open=true');assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth'),true,'Receivables overflow');}
         await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
         await call('Page.navigate',{url:base+'/modules/venta_directa/index.php'});
         await until('document.readyState==="complete"&&!!document.querySelector(".direct-add")');
@@ -125,7 +130,13 @@ const {spawn}=require('node:child_process');
         assert.equal(await ev('document.documentElement.scrollWidth<=innerWidth'),true,'Desktop horizontal overflow.');
         assert.equal(await ev('document.querySelector("[name=customer_id]").form===document.querySelector("[data-direct-form]")'),true,'Customer is not submitted with the checkout form.');
         screenshot=await call('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(os.tmpdir(),'vent-direct-desktop.png'),Buffer.from(screenshot.data,'base64'));
-        await ev('document.querySelector("[data-direct-form]").requestSubmit()');await until('!!document.querySelector("[data-direct-completed]")');
+        await ev('document.querySelector("[data-direct-form]").requestSubmit()');await until('document.querySelector("[data-customer-debt-dialog]").open');
+        assert.equal(await ev('!!document.querySelector("[data-direct-completed]")'),false,'Sale completed before confirmation');
+        await ev('document.querySelector("[data-debt-cancel]").click()');await until('!document.querySelector("[data-customer-debt-dialog]").open&&!document.querySelector("[data-direct-submit]").disabled');
+        assert.equal(await ev('document.querySelector("[name=customer_id]").value'),customer,'Cancel lost customer');assert.match(await ev('document.querySelector("[data-direct-total]").textContent'),/^15\.40/,'Cancel lost cart');
+        await ev('document.querySelector("[data-direct-form]").requestSubmit()');await until('document.querySelector("[data-customer-debt-dialog]").open');
+        for(const width of [390,1440]){await call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});assert.equal(await ev('(()=>{const r=document.querySelector("[data-customer-debt-dialog]").getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1})()'),true,'Debt dialog overflow');}
+        await ev('document.querySelector("[data-debt-continue]").click()');await until('!!document.querySelector("[data-direct-completed]")');
         assert.match(await ev('document.querySelector(".direct-invoice-summary>div:first-child dd").textContent'),/^15\.40/,'Actual invoice differs from preview.');
         assert.equal(await ev('Object.keys(localStorage).filter(k=>k.startsWith("vent-direct-")).length'),0,'Confirmed cart remains stored.');
         const receiptUrl=await ev('location.href');

@@ -27,6 +27,7 @@ $storageDisplay = $locked ? ($record['storage_label'] ?? '') : ($selectedSeller[
     <?php endif; ?>
     </div><?php endif; ?>
     <?php if ($confirmed): ?><p class="notice" role="status">Orden de venta confirmada.</p><?php endif; ?>
+    <?php $receivablesDirect=false;require dirname(__DIR__).'/partials/customer-receivables.php'; ?>
     <form class="contact-sheet quotation-sheet" method="post" action="index.php?<?= $editing ? 'id=' . (int) $record['id'] : 'new=1' ?>" data-quotation-form data-product-endpoint="producto.php" data-salesperson-initialized="<?= array_key_exists('salesperson_id',$record)?'true':'false' ?>">
         <input type="hidden" name="salesperson_explicit" value="1">
         <input type="hidden" name="csrf" value="<?= salesEscape($page['csrf']) ?>"><input type="hidden" name="action" value="save_quotation"><input type="hidden" name="version" value="<?= (int) ($record['version'] ?? 0) ?>">

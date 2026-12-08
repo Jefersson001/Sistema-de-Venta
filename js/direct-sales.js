@@ -163,12 +163,12 @@
         panel.hidden=!credit||Number(form.elements.payment_term_id.selectedOptions[0]?.dataset.days||0)===0;if(panel.hidden)return;
         const warnings=[];if(hundredths(credit.overdue)>0n)warnings.push('Tiene '+credit.overdue+' '+credit.currency+' vencidos.');
         if(credit.limit!==null&&hundredths(credit.debt)+cartTotal>hundredths(credit.limit))warnings.push('La venta supera el límite de '+credit.limit+' '+credit.currency+'.');
-        panel.textContent='Saldo del cliente: '+credit.debt+' '+credit.currency+'. '+warnings.join(' ')+(warnings.length?(credit.policy==='block'?' El control bloqueará esta venta a crédito.':' Puedes continuar con la venta.'):'');
+        panel.hidden=!warnings.length;panel.textContent=warnings.join(' ')+(warnings.length?(credit.policy==='block'?' El control bloqueará esta venta a crédito.':' Puedes continuar con la venta.'):'');
     }
-    async function loadCredit(){
-        if(!form||request)return;const generation=++creditGeneration;credit=null;showCredit();const id=form.elements.customer_id.value;if(!id)return;
+    async function loadCredit(strict=false){
+        if(!form||request)return;const generation=++creditGeneration;credit=null;form.customerDebtData=null;form.dispatchEvent(new CustomEvent('customer-debt-updated',{detail:null}));showCredit();const id=form.elements.customer_id.value;if(!id)return;
         const url=new URL(location.href);url.searchParams.set('credit_customer_id',id);
-        try{const response=await fetch(url,{headers:{Accept:'application/json'}});if(!response.ok)throw Error();const result=await response.json();if(generation!==creditGeneration)return;credit=result;showCredit();}catch{if(generation===creditGeneration){const panel=form.querySelector('[data-direct-credit]');panel.hidden=false;panel.textContent='No se pudo consultar el crédito. El sistema lo comprobará al confirmar.';}}
+        try{const response=await fetch(url,{headers:{Accept:'application/json','X-Nexo-Company-Scope':window.nexoCompanyScope||''}});if(!response.ok)throw Error();const result=await response.json();if(generation!==creditGeneration)return;credit=result;form.customerDebtData=result;form.dispatchEvent(new CustomEvent('customer-debt-updated',{detail:result}));showCredit();return result;}catch{if(generation===creditGeneration){const panel=form.querySelector('[data-direct-credit]');panel.hidden=false;panel.textContent='No se pudo consultar el saldo. Vuelve a seleccionar el cliente o reintenta la confirmación.';}if(strict===true)throw Error('No se pudo consultar el saldo del cliente. Reintenta antes de confirmar.');}
     }
     search?.addEventListener('input',()=>{catalogPage=0;renderProducts();});
     search?.addEventListener('keydown',event=>{
@@ -201,9 +201,24 @@
         form.addEventListener('change',()=>{paymentMode();persist();});
         form.elements.customer_id?.addEventListener('change',loadCredit);
         form.addEventListener('input',persist);
-        form.addEventListener('submit',event=>{
+        let submitting=false;
+        window.addEventListener('pageshow',()=>{submitting=false;});
+        form.addEventListener('submit',async event=>{
             if(!cart.size||gpsPending||!navigator.onLine){event.preventDefault();message.textContent=!navigator.onLine?'Necesitas conexión para confirmar. Tu carrito se conserva en este navegador.':gpsPending?'Espera a que termine la captura de ubicación.':'Agrega productos antes de continuar.';return;}
-            form.querySelector('[data-direct-lines]').value=JSON.stringify(rows());if(persist()===false){event.preventDefault();return;}form.querySelector('[data-direct-submit]').disabled=true;message.textContent=request?'Enviando solicitud…':'Confirmando venta…';
+            form.querySelector('[data-direct-lines]').value=JSON.stringify(rows());if(persist()===false){event.preventDefault();return;}
+            if(request){form.querySelector('[data-direct-submit]').disabled=true;message.textContent='Enviando solicitud…';return;}
+            event.preventDefault();if(submitting)return;submitting=true;let sent=false;const before=signature(cartState());form.querySelector('[data-direct-submit]').disabled=true;message.textContent='Consultando saldo del cliente…';
+            try{
+                const current=await loadCredit(true);
+                if(!current||gpsPending||!navigator.onLine||before!==signature(cartState()))throw Error('Los datos o la conexión cambiaron. Revísalos y vuelve a confirmar.');
+                if(!window.KontaCustomerDebt)throw Error('No se pudo cargar la confirmación. Recarga la página y reintenta.');
+                const accepted=await window.KontaCustomerDebt.confirm(form,current);
+                if(!accepted){message.textContent='Venta sin confirmar. Puedes revisar la deuda o continuar editando.';return;}
+                if(gpsPending||!navigator.onLine||before!==signature(cartState()))throw Error('Los datos o la conexión cambiaron. Vuelve a confirmar.');
+                if(!form.reportValidity())return;
+                message.textContent='Confirmando venta…';sent=true;HTMLFormElement.prototype.submit.call(form);
+            }catch(error){message.textContent=error.message||'No se pudo confirmar la venta. Reintenta.';}
+            finally{if(!sent){submitting=false;form.querySelector('[data-direct-submit]').disabled=!cart.size||gpsPending||!navigator.onLine;}}
         });
         const status=form.querySelector('[data-direct-gps-status]');
         form.querySelector('[data-direct-gps]')?.addEventListener('click',()=>{

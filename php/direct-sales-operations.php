@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/direct-sales-repository.php';
 require_once __DIR__.'/commission-repository.php';
+require_once __DIR__.'/customer-receivables.php';
 
 function directDate(mixed $value): string {
     $date=is_string($value)?DateTimeImmutable::createFromFormat('!Y-m-d',$value):false;
@@ -20,17 +21,13 @@ function directSaleRecord(PDO $db,int $id,string $action='read',bool $lock=false
     $q=$db->prepare('SELECT d.*,i.version AS invoice_version,i.status AS invoice_status,i.contact_id,i.currency_code,i.invoice_date,i.due_date,i.total_amount,i.payment_state,i.usd_reference_amount,i.currency_primary_code,i.currency_alternate_code,i.exchange_rate FROM direct_sale_checkouts d JOIN accounting_invoices i ON i.id=d.invoice_id WHERE d.id=? AND d.company_id=?'.($lock?' FOR UPDATE':''));$q->execute([$id,companyActiveId()]);$row=$q->fetch();
     if(!$row)throw new InvalidArgumentException('La venta no está disponible en la empresa activa.',403);return $row;
 }
-function directCredit(PDO $db,int $customer): array {
+function directCredit(PDO $db,int $customer,bool $includeInvoices=false): array {
     $settings=accountingCurrencies($db);$primary=$settings['primary_code'];
     $q=$db->prepare('SELECT * FROM direct_customer_credit WHERE contact_id=? AND company_id=?');$q->execute([$customer,companyActiveId()]);$policy=$q->fetch();
     $limit=$policy&&$policy['credit_limit']!==null?accountingConvert($policy['credit_limit'],$policy['currency_code'],$primary,$settings):null;
-    $debt='0.00';$overdue='0.00';
-    $q=$db->prepare("SELECT * FROM accounting_invoices WHERE contact_id=? AND company_id=? AND invoice_type='customer' AND document_type='invoice' AND status='posted'");$q->execute([$customer,companyActiveId()]);
-    foreach($q->fetchAll() as $invoice){$details=invoicePaymentDetails($db,(int)$invoice['id']);$position=paymentDebtPosition($db,$invoice,$details);if(bccomp($position['unpaid'],'0',2)<=0)continue;
-        $balance=accountingConvert($position['unpaid'],$position['currency'],$primary,$settings);$debt=bcadd($debt,$balance,2);
-        if($invoice['due_date']&&$invoice['due_date']<commerceToday())$overdue=bcadd($overdue,$balance,2);
-    }
-    return ['debt'=>$debt,'overdue'=>$overdue,'limit'=>$limit,'currency'=>$primary,'policy'=>$policy['policy']??'warn'];
+    $receivables=customerReceivables($db,$customer,$includeInvoices);
+    $result=['debt'=>$receivables['debt'],'overdue'=>$receivables['overdue'],'limit'=>$limit,'currency'=>$primary,'policy'=>$policy['policy']??'warn'];
+    return $includeInvoices?$result+$receivables:$result;
 }
 function directCreditWarnings(array $credit,string $newAmount): array {
     $warnings=[];if(bccomp($credit['overdue'],'0',2)>0)$warnings[]='El cliente tiene '.$credit['overdue'].' '.$credit['currency'].' vencidos.';
