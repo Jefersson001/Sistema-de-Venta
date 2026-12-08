@@ -119,7 +119,7 @@ function permissionRoute(string $path,array $query): ?string
         'ventas/index.php','ventas/producto.php'=>'ventas.orders',
         'ventas/comisiones.php'=>'ventas.commissions','ventas/pagos-comisiones.php'=>'ventas.commission_payments',
         'compras/index.php','compras/orden.php'=>'compras.orders',
-        'inventario/index.php','inventario/variantes.php'=>'inventario.products',
+        'inventario/index.php','inventario/variantes.php','inventario/etiquetas.php'=>'inventario.products',
         'inventario/lotes.php'=>'inventario.lots',
         'inventario/ajustes.php'=>'inventario.adjustments',
         'inventario/unidades.php'=>'inventario.configuration',
@@ -160,6 +160,7 @@ function permissionAction(string $resource,mixed $action,?int $id): ?string
     if($action==='add_payment_proof')return 'edit';
     if($action==='initialize_tracking')return 'create';
     if($action==='generate_variants')return 'create';
+    if($action==='generate_barcodes')return 'edit';
     if($resource==='inventario.adjustments'){if($action==='load_adjustment_stock')return $id?'edit':'create';if($action==='apply_adjustment')return 'validate';if($action==='cancel_adjustment')return 'cancel';}
     return match($action){'toggle_active'=>'archive','mark_sent','mark_invoice_sent'=>'send',
         'confirm_sale','confirm_purchase','confirm_invoice','confirm_operation','post_payment','confirm_treasury'=>'confirm',

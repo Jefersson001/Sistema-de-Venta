@@ -73,7 +73,7 @@ function companyRouteTable(string $path,array $query): ?string
     };
     return match($route){
         'restaurante/cuenta.php','restaurante/comprobante.php'=>'restaurant_accounts','restaurante/mesa.php'=>'restaurant_tables',
-        'contactos/index.php','contactos/archivo.php','contactos/direcciones.php'=>'contacts','inventario/index.php','inventario/variantes.php','ventas/producto.php'=>'inventory_products',
+        'contactos/index.php','contactos/archivo.php','contactos/direcciones.php'=>'contacts','inventario/index.php','inventario/variantes.php','inventario/etiquetas.php','ventas/producto.php'=>'inventory_products',
         'ventas/index.php'=>'sales_quotations','compras/index.php','compras/orden.php'=>'purchase_orders',
         'inventario/operaciones.php'=>'inventory_operations','contabilidad/index.php','ventas/comisiones.php'=>'accounting_invoices',
         'inventario/lotes.php'=>'inventory_lots','inventario/ajustes.php'=>'inventory_adjustments','inventario/unidades.php'=>'inventory_uoms',

@@ -119,7 +119,9 @@ function renderInventoryProducts(bool $variantCreation=false): void
                             if(!inventoryCategoryRecord($page['suppliers'],$supplier) || isset($seen[$supplier]) || !preg_match('/^[0-9]{1,10}(\.[0-9]{1,2})?$/',$price))throw new InvalidArgumentException('Selecciona proveedores sin repetir e importes válidos.');
                             $supplierRows[]=[$supplier,$price];$seen[$supplier]=true;
                         }
-                        $db->beginTransaction(); $saved=saveInventoryProduct($db,$data,$id,$id?$page['productRevision']:null);
+                        $db->beginTransaction();
+                        if(($_POST['generate_barcode']??'')==='1'&&($data['barcode']??null)===null&&$data['product_type']==='goods'){require_once __DIR__.'/product-barcodes.php';$data['barcode']=inventoryGenerateBarcode($db);}
+                        $saved=saveInventoryProduct($db,$data,$id,$id?$page['productRevision']:null);
                         if(permissionHas('inventario.products','view_cost')){
                             $db->prepare('DELETE FROM product_supplier_prices WHERE product_id=?')->execute([$saved]);
                             foreach($supplierRows as [$supplier,$price])$db->prepare('INSERT INTO product_supplier_prices (product_id,supplier_id,price) VALUES (?,?,?)')->execute([$saved,$supplier,$price]);
@@ -130,7 +132,7 @@ function renderInventoryProducts(bool $variantCreation=false): void
                     } catch (InvalidArgumentException $e) { if($db->inTransaction())$db->rollBack();if($e->getCode()===409)http_response_code(409);$page['errors'][]=$e->getMessage(); }
                     catch (Throwable $e) { if($db->inTransaction())$db->rollBack();throw $e; }
                     if(!$page['errors']) {
-                    $_SESSION['inventory_flash'] = !empty($data['parent_product_id'])?'Variante guardada correctamente.':'Producto guardado correctamente.';
+                    $_SESSION['inventory_flash'] = (!empty($data['parent_product_id'])?'Variante guardada correctamente.':'Producto guardado correctamente.').(($_POST['generate_barcode']??'')==='1'&&!empty($data['barcode'])?' Código de barras: '.$data['barcode'].'.':'');
                     header('Location: '.(!empty($data['parent_product_id'])?'variantes.php?parent_id='.(int)$data['parent_product_id']:'index.php'), true, 303);
                     exit; }
                 }

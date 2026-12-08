@@ -64,6 +64,16 @@ Configuración → Unidades de medida (`unidades.php`) mantiene el catálogo por
 
 Migración: `20261206180430_unidades_medida.php`. Prueba: `php test/units-of-measure.php`.
 
+## Códigos de barras y etiquetas
+
+- El código de barras se guarda en Características (único por empresa). Puede escanearse el código del empaque dentro del campo.
+- «Generar código y guardar» (ficha) y Productos → Etiquetas y códigos asignan un código interno EAN-13 con prefijo 20 (rango GS1 de uso interno) a mercancías sin código. Nunca cambian un código existente ni se asignan a servicios o plantillas.
+- Etiquetas y códigos: cantidad por producto, formato térmico 50 × 25 mm u hoja A4 de 24 etiquetas (70 × 37 mm) y precio con impuesto opcional. La vista de impresión dibuja el código en SVG sin servicios externos: EAN-13/EAN-8 (UPC-A como EAN-13) y Code 128 para otros códigos. Hasta 1000 etiquetas por vez. Imprimir a escala 100 % y sin márgenes.
+- Ventas directas lee estos códigos con lector USB/Bluetooth o con la cámara (Chrome en Android).
+- Ver y imprimir requiere consultar `inventario.products`; generar códigos requiere editar.
+
+Prueba: `php test/product-barcodes.php`. No requiere migración.
+
 La vista principal abre Productos en un listado con búsqueda y paginación. «Nuevo producto» o un registro abre un formulario separado con nombre y casillas independientes Venta y Compra. Ambas casillas comienzan desmarcadas. El formulario tiene seis pestañas, en este orden: Información general, Variantes, Ventas, Compras, Inventario y Contabilidad. Los datos se guardan en MySQL.
 
 Información general incluye precio de venta, impuesto de venta, impuesto de compra y categoría. El precio se almacena como decimal con dos posiciones, comienza en 0.00 y acepta punto o coma decimal. Las relaciones son opcionales; cada impuesto pertenece al módulo correspondiente, Ventas o Compras, y la categoría usa el catálogo de Inventario. Los catálogos de impuestos se administran en Configuración de Compras y Ventas, con solo el nombre. Compras permite configurar precios por proveedor; las demás pestañas pendientes siguen vacías. El costo de referencia se actualiza al recibir una compra y se puede configurar en Información general.
