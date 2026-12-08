@@ -64,9 +64,16 @@ function renderInventoryLabels(): void
         $page['search']=is_string($_GET['q']??null)?mb_substr(trim($_GET['q']),0,160):'';
         $sql="SELECT p.id,p.name,p.barcode,p.sale_price,p.currency_code,p.parent_product_id FROM inventory_products p WHERE p.company_id=COALESCE(@nexo_company_id,1) AND p.product_type='goods' AND ".inventoryConcreteCondition('p');$params=[];
         if($page['search']!==''){$sql.=' AND (p.name LIKE ? OR p.barcode LIKE ?)';$params=['%'.$page['search'].'%','%'.$page['search'].'%'];}
-        if($page['quantities']){$sql='('.$sql.' ORDER BY p.name,p.id LIMIT 200) UNION (SELECT p.id,p.name,p.barcode,p.sale_price,p.currency_code,p.parent_product_id FROM inventory_products p WHERE p.company_id=COALESCE(@nexo_company_id,1) AND p.id IN ('.implode(',',array_keys($page['quantities'])).')) ORDER BY name,id';}
-        else $sql.=' ORDER BY p.name,p.id LIMIT 200';
-        $q=$db->prepare($sql);$q->execute($params);$page['products']=$q->fetchAll();
+        $q=$db->prepare($sql.' ORDER BY p.name,p.id LIMIT 200');$q->execute($params);$products=[];
+        foreach($q->fetchAll() as $row)$products[(int)$row['id']]=$row;
+        // Products already marked (for example, from «Imprimir etiquetas» in the product form) stay listed even outside the search.
+        $marked=array_diff(array_keys($page['quantities']),array_keys($products));
+        if($marked){
+            $q=$db->prepare('SELECT p.id,p.name,p.barcode,p.sale_price,p.currency_code,p.parent_product_id FROM inventory_products p WHERE p.company_id=COALESCE(@nexo_company_id,1) AND p.id IN ('.implode(',',array_fill(0,count($marked),'?')).')');
+            $q->execute(array_values($marked));foreach($q->fetchAll() as $row)$products[(int)$row['id']]=$row;
+        }
+        uasort($products,static fn($a,$b)=>[mb_strtolower($a['name']),(int)$a['id']]<=>[mb_strtolower($b['name']),(int)$b['id']]);
+        $page['products']=array_values($products);
         $page['missingCount']=(int)$db->query("SELECT COUNT(*) FROM inventory_products p WHERE p.company_id=COALESCE(@nexo_company_id,1) AND p.product_type='goods' AND (p.barcode IS NULL OR p.barcode='') AND ".inventoryConcreteCondition('p'))->fetchColumn();
     }catch(InvalidArgumentException $e){http_response_code(in_array($e->getCode(),[403,404],true)?$e->getCode():422);$page['errors'][]=$e->getMessage();$page['available']=$e->getCode()!==403;$page['products']??=[];$page['format']??='thermal';$page['showPrice']??=true;$page['quantities']??=[];$page['search']??='';$page['missingCount']??=0;}
     catch(PDOException $e){error_log('Etiquetas: '.$e->getMessage());http_response_code(503);$page['available']=false;$page['errors'][]='No se pudieron cargar los productos.';}

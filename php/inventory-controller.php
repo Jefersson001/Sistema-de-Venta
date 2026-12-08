@@ -133,6 +133,8 @@ function renderInventoryProducts(bool $variantCreation=false): void
                     catch (Throwable $e) { if($db->inTransaction())$db->rollBack();throw $e; }
                     if(!$page['errors']) {
                     $_SESSION['inventory_flash'] = (!empty($data['parent_product_id'])?'Variante guardada correctamente.':'Producto guardado correctamente.').(($_POST['generate_barcode']??'')==='1'&&!empty($data['barcode'])?' Código de barras: '.$data['barcode'].'.':'');
+                    // After generating a barcode the user stays on the product to see the code and print its labels.
+                    if(($_POST['generate_barcode']??'')==='1'){header('Location: index.php?id='.(int)$saved.'#product-page-details',true,303);exit;}
                     header('Location: '.(!empty($data['parent_product_id'])?'variantes.php?parent_id='.(int)$data['parent_product_id']:'index.php'), true, 303);
                     exit; }
                 }

@@ -42,10 +42,14 @@ try{
     [$code200,$form]=authTestRequest($s,'/modules/inventario/index.php?id='.$fresh,$cookie);
     barcodeAssert($code200===200&&str_contains($form,'data-generate-barcode'),'The product form does not offer generating a code.');
     preg_match('/name="product_revision" value="([a-f0-9]+)"/',$form,$revision);
-    [$status]=authTestRequest($s,'/modules/inventario/index.php?id='.$fresh,$cookie,['csrf'=>authTestToken($form),'product_revision'=>$revision[1]??'','action'=>'save_product','generate_barcode'=>'1','name'=>'Barcode form QA','sale_enabled'=>'1','purchase_enabled'=>'1','sale_price'=>'10','cost_price'=>'4','product_type'=>'goods','invoice_policy'=>'delivered','currency_code'=>'USD','commission_type'=>'none','barcode'=>'']);
+    [$status,,$location]=authTestRequest($s,'/modules/inventario/index.php?id='.$fresh,$cookie,['csrf'=>authTestToken($form),'product_revision'=>$revision[1]??'','action'=>'save_product','generate_barcode'=>'1','name'=>'Barcode form QA','sale_enabled'=>'1','purchase_enabled'=>'1','sale_price'=>'10','cost_price'=>'4','product_type'=>'goods','invoice_policy'=>'delivered','currency_code'=>'USD','commission_type'=>'none','barcode'=>'']);
     barcodeAssert($status===303&&preg_match('/^20\d{11}$/',(string)$code($fresh))===1,'Generating a code from the product form failed ('.$status.').');
+    barcodeAssert(str_contains((string)$location,'index.php?id='.$fresh),'Generating a code left the product form: '.$location);
     [, $form]=authTestRequest($s,'/modules/inventario/index.php?id='.$fresh,$cookie);
     barcodeAssert(!str_contains($form,'data-generate-barcode')&&str_contains($form,'etiquetas.php?product_id='.$fresh),'A product with a code still offers generating, or does not link its labels.');
+    // «Imprimir etiquetas» from the product form marks that product, even outside the first 200 or the search.
+    [$status,$html]=authTestRequest($s,'/modules/inventario/etiquetas.php?product_id='.$fresh.'&q=zzz-no-match',$cookie);
+    barcodeAssert($status===200&&str_contains($html,'name="qty['.$fresh.']"')&&preg_match('/name="qty\['.$fresh.'\]"[^>]*value="1"/',$html)===1,'Opening labels from a product failed ('.$status.'): '.mb_substr(strip_tags($html),0,300));
     // Labels page, generation and print view.
     $db->prepare("UPDATE inventory_products SET barcode=NULL WHERE id=?")->execute([$second]);
     [$status,$html]=authTestRequest($s,'/modules/inventario/etiquetas.php?q=Barcode',$cookie);
