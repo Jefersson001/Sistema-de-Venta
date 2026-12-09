@@ -49,7 +49,8 @@ function navigationSearchCatalog(): array
         $add('contabilidad',['Configuración',$label],'configuracion.php?section='.$section,$keywords);
     }
     $add('produccion',['Órdenes de producción'],'index.php','fabricar fabricación manufactura elaborar');
-    $add('produccion',['Listas de materiales'],'listas.php','receta fórmula componentes ingredientes insumos');
+    $add('produccion',['Listas de materiales'],'listas.php','receta fórmula componentes ingredientes insumos kit plato subproductos');
+    $add('produccion',['Faltantes de kits'],'faltantes.php','ingredientes faltantes restaurante platos inventario');
     $add('restaurante',['Mapa de mesas'],'index.php','salón atención');
     $add('restaurante',['Cuentas'],'cuentas.php','pedidos consumo comensales');
     $add('restaurante',['Configuración','Áreas'],'configuracion.php?section=restaurant_areas');

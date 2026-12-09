@@ -389,3 +389,7 @@
 .production-table td:nth-child(2) input { max-width:140px; }
 .production-table [data-production-uom] { white-space:nowrap; }
 [data-production-form] .workspace-section-title { margin-top:20px; }
+.production-check { display:flex; align-items:center; gap:8px; align-self:end; }
+.production-check input { width:auto; }
+[data-production-form] .contact-table-wrap + label { display:block; margin-top:16px; }
+[data-production-finish] > .section-subtitle { margin-bottom:12px; }

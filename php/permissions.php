@@ -129,7 +129,7 @@ function permissionRoute(string $path,array $query): ?string
         'compras/index.php','compras/orden.php'=>'compras.orders',
         'inventario/index.php','inventario/variantes.php','inventario/etiquetas.php'=>'inventario.products',
         'inventario/lotes.php'=>'inventario.lots',
-        'produccion/index.php'=>'produccion.orders','produccion/listas.php'=>'produccion.boms',
+        'produccion/index.php'=>'produccion.orders','produccion/faltantes.php'=>'produccion.orders','produccion/listas.php'=>'produccion.boms',
         'inventario/ajustes.php'=>'inventario.adjustments',
         'inventario/unidades.php'=>'inventario.configuration',
         'inventario/operaciones.php'=>permissionOperationResource(is_string($query['type']??null)?$query['type']:'delivery'),
@@ -170,7 +170,7 @@ function permissionAction(string $resource,mixed $action,?int $id): ?string
     if($action==='initialize_tracking')return 'create';
     if($action==='generate_variants')return 'create';
     if($action==='generate_barcodes')return 'edit';
-    if($resource==='produccion.orders'){if($action==='load_bom_lines')return $id?'edit':'create';if($action==='confirm_production')return 'confirm';if($action==='reset_production')return 'edit';if($action==='finish_production')return 'validate';if($action==='cancel_production')return 'cancel';}
+    if($resource==='produccion.orders'){if($action==='load_bom_lines')return $id?'edit':'create';if($action==='confirm_production')return 'confirm';if($action==='reset_production')return 'edit';if($action==='reserve_production')return 'reserve';if($action==='resolve_shortage')return 'edit';if($action==='finish_production')return 'validate';if($action==='cancel_production')return 'cancel';}
     if($resource==='inventario.adjustments'){if($action==='load_adjustment_stock')return $id?'edit':'create';if($action==='apply_adjustment')return 'validate';if($action==='cancel_adjustment')return 'cancel';}
     return match($action){'toggle_active'=>'archive','mark_sent','mark_invoice_sent'=>'send',
         'confirm_sale','confirm_purchase','confirm_invoice','confirm_operation','post_payment','confirm_treasury'=>'confirm',

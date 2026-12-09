@@ -53,6 +53,26 @@ const {spawn} = require('node:child_process');
         await evaluate('document.querySelectorAll("[data-production-remove]")[0].click();document.querySelectorAll("[data-production-remove]")[0].click()');
         assert.equal(await evaluate('document.querySelectorAll("[data-production-line]").length'),1,'Removing the last row must leave an empty row.');
 
+        // List type: a kit takes consumable products and has no byproducts; «Fabricar» the opposite.
+        assert.equal(await evaluate('document.querySelector("[data-production-byproducts-section]").hidden'),false,'Byproducts hidden for a normal list.');
+        assert.equal(await evaluate('document.querySelector("[data-production-product] option[value=\\"'+data.dish+'\\"]").disabled'),true,'A consumable product is offered to manufacture.');
+        await evaluate('document.querySelector("[data-production-byproduct-add]").click()');
+        assert.equal(await evaluate('document.querySelector("[data-production-byproduct] select").name'),'byproducts[0][product_id]','Add byproduct did not add a row.');
+        await evaluate('document.querySelector("[data-production-byproduct] [data-production-remove]").click()');
+        assert.equal(await evaluate('document.querySelectorAll("[data-production-byproduct]").length'),0,'Remove byproduct left the row.');
+        await select('[data-production-product]',data.cheese);
+        await select('[data-production-type]','kit');
+        assert.equal(await evaluate('document.querySelector("[data-production-byproducts-section]").hidden&&!document.querySelector("[data-production-type-help=kit]").hidden&&document.querySelector("[data-production-type-help=normal]").hidden'),true,'The kit type does not switch the form.');
+        assert.equal(await evaluate('document.querySelector("[data-production-product]").value'),'','A storable product stays selected for a kit.');
+        assert.equal(await evaluate('(()=>{const s=document.querySelector("[data-production-product]");return !s.querySelector("option[value=\\"'+data.dish+'\\"]").disabled&&s.querySelector("option[value=\\"'+data.cheese+'\\"]").disabled;})()'),true,'The kit type does not offer consumable products.');
+
+        // Confirmed order: the produced quantity scales the proposed consumption; a backorder only when producing less.
+        await open('/modules/produccion/index.php?id='+data.confirmed);
+        assert.equal(await evaluate('!!document.querySelector("[data-production-finish]")&&document.querySelector("[data-production-backorder]").hidden'),true,'Registrar producción is missing or offers a backorder by default.');
+        await evaluate('(()=>{const i=document.querySelector("[data-production-produced]");i.value="1";i.dispatchEvent(new Event("input",{bubbles:true}));})()');
+        assert.deepEqual(await evaluate('[...document.querySelectorAll("[data-production-scaled]")].map(i=>i.placeholder)'),['10.00','5.00'],'The proposed quantities do not follow the produced quantity.');
+        assert.equal(await evaluate('document.querySelector("[data-production-backorder]").hidden'),false,'Producing less does not offer the backorder.');
+
         // Order form: the list sets product and quantity; another product clears the list; lots follow tracking.
         await open('/modules/produccion/index.php?new=1');
         assert.equal(await evaluate('[...document.querySelectorAll("[data-production-lot-field]")].every(f=>f.hidden)'),true,'Lot fields visible without product.');
@@ -72,11 +92,11 @@ const {spawn} = require('node:child_process');
 
         // Pages fit a phone width.
         await call('Emulation.setDeviceMetricsOverride',{width:500,height:900,deviceScaleFactor:1,mobile:true});
-        for(const route of ['/modules/produccion/index.php','/modules/produccion/listas.php','/modules/produccion/index.php?id='+data.draft,'/modules/produccion/listas.php?id='+data.bom]){
+        for(const route of ['/modules/produccion/index.php','/modules/produccion/listas.php','/modules/produccion/index.php?id='+data.draft,'/modules/produccion/listas.php?id='+data.bom,'/modules/produccion/index.php?id='+data.confirmed,'/modules/produccion/faltantes.php?resolved=1','/modules/produccion/listas.php?new=1&type=kit']){
             await call('Page.navigate',{url:base+route});await until('document.readyState==="complete"');
             assert.ok(await evaluate('document.documentElement.scrollWidth<=501'),'Horizontal overflow on '+route);
         }
-        assert.deepEqual(errors,[]);console.log('PASS: production UI: component rows, list selects product and yield, lot fields by tracking, dirty guard and phone width.');
+        assert.deepEqual(errors,[]);console.log('PASS: production UI: component and byproduct rows, kit type, list selects product and yield, lot fields by tracking, produced quantity scaling, dirty guard and phone width.');
         await call('Browser.close');
     } finally {
         ws?.close();child.kill();await new Promise(resolve=>setTimeout(resolve,500));

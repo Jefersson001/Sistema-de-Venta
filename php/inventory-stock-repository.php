@@ -111,6 +111,8 @@ function validateInventoryStockOperation(PDO $db, int $id, ?int $version): void
             }
             ksort($costs);foreach($costs as $product=>$cost) $db->prepare('UPDATE inventory_products SET cost_price=? WHERE id=?')->execute([bcdiv(bcadd(bcdiv($cost['amount'],$cost['quantity'],5),'0.005',5),'1',2),$product]);
         }
+        // Kits (Producción): delivering a dish consumes its ingredients from the same location.
+        if ($type === 'delivery' && empty($operation['return_of_id'])) { require_once __DIR__.'/production-kits.php'; productionApplyKits($db, $operation, $lines, $source); }
         $db->prepare('DELETE FROM inventory_reservations WHERE operation_id=?')->execute([$id]);
         $db->prepare("UPDATE inventory_operations SET status = 'done', version = version + 1 WHERE id = ?")->execute([$id]);
         if (empty($operation['return_of_id']) && ($operation['quotation_id'] || $operation['purchase_order_id'])) {

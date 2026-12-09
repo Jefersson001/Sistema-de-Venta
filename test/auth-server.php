@@ -55,6 +55,7 @@ function startAuthTestServer(): array
         $waiterMigration=require dirname(__DIR__).'/php/migrations/versioned/20261208150249_mesero_restaurante.php';$waiterMigration($db);
         $productionMigration=require dirname(__DIR__).'/php/migrations/versioned/20261208185949_produccion.php';$productionMigration($db);
         $productionLicenseMigration=require dirname(__DIR__).'/php/migrations/versioned/20261209125546_produccion_licencias_con_inventario.php';$productionLicenseMigration($db);
+        $productionStageTwoMigration=require dirname(__DIR__).'/php/migrations/versioned/20261209131412_produccion_etapa2_kits_merma_reservas.php';$productionStageTwoMigration($db);
         $socket=stream_socket_server('tcp://127.0.0.1:0',$errno,$error);if(!$socket)throw new RuntimeException('No se pudo reservar un puerto de prueba.');
         $port=(int)substr(strrchr(stream_socket_get_name($socket,false),':'),1);fclose($socket);
         $server['url']='http://127.0.0.1:'.$port.'/project';$server['log']=tempnam(__DIR__,'.auth-server-log-');

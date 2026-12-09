@@ -32,6 +32,7 @@
                         <a class="module-navigation-link <?= ($modulePageData['area']??'')==='accounts'?'module-navigation-active':'' ?>" href="cuentas.php">Cuentas</a>
                     <?php elseif ($moduleKey === 'produccion'): ?>
                         <?php if (permissionHas('produccion.orders')): ?><a class="module-navigation-link <?= ($modulePageData['area']??'')==='orders'?'module-navigation-active':'' ?>" href="index.php" <?= ($modulePageData['area']??'')==='orders'?'aria-current="page"':'' ?>>Órdenes de producción</a><?php endif; ?>
+                        <?php if (permissionHas('produccion.orders')): ?><a class="module-navigation-link <?= ($modulePageData['area']??'')==='shortages'?'module-navigation-active':'' ?>" href="faltantes.php" <?= ($modulePageData['area']??'')==='shortages'?'aria-current="page"':'' ?>>Faltantes de kits</a><?php endif; ?>
                         <?php if (permissionHas('produccion.boms')): ?><a class="module-navigation-link <?= ($modulePageData['area']??'')==='boms'?'module-navigation-active':'' ?>" href="listas.php" <?= ($modulePageData['area']??'')==='boms'?'aria-current="page"':'' ?>>Listas de materiales</a><?php endif; ?>
                     <?php elseif ($moduleKey === 'ajustes'): ?>
                         <a class="module-navigation-link <?= ($modulePageData['area']??'')==='licenses'?'module-navigation-active':'' ?>" href="licencias.php" <?= ($modulePageData['area']??'')==='licenses'?'aria-current="page"':'' ?>>Licencias</a>
@@ -69,7 +70,7 @@
                 <?php elseif ($moduleKey === 'ajustes' && $modulePageData !== null): ?>
                     <?php require __DIR__.'/settings/page.php'; ?>
                 <?php elseif ($moduleKey === 'produccion' && ! $isConfiguration && $modulePageData !== null): ?>
-                    <?php require __DIR__.'/production/'.(($modulePageData['area']??'')==='boms'?'boms.php':'orders.php'); ?>
+                    <?php require __DIR__.'/production/'.match($modulePageData['area']??''){'boms'=>'boms.php','shortages'=>'shortages.php',default=>'orders.php'}; ?>
                 <?php elseif ($moduleKey === 'dashboard' && ! $isConfiguration && $modulePageData !== null): ?>
                     <?php require __DIR__ . '/dashboard.php'; ?>
                 <?php elseif ($moduleKey === 'contactos' && $modulePageData !== null): ?>

@@ -46,7 +46,7 @@ function renderInventoryReports(): void
             }
             if ($page['search'] !== '') { $where[] = '(p.name LIKE :product_name OR o.name LIKE :reference OR c.name LIKE :contact_name)'; $params['product_name'] = $params['reference'] = $params['contact_name'] = '%' . $page['search'] . '%'; }
             $select = 'SELECT l.product_id, l.quantity, p.name AS product_name, o.id AS operation_id, o.name AS reference,
-                o.operation_type, o.adjustment_id, o.production_order_id, o.source_location_id, o.source_warehouse_id, o.destination_location_id, o.destination_warehouse_id,
+                o.operation_type, o.adjustment_id, o.production_order_id, o.kit_origin_id, o.source_location_id, o.source_warehouse_id, o.destination_location_id, o.destination_warehouse_id,
                 c.name AS contact_name, m.moved_at';
             $order = ' ORDER BY m.moved_at DESC, l.id DESC';
         } elseif (in_array($view, ['sold', 'purchased'], true)) {

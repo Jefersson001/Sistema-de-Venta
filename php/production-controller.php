@@ -39,7 +39,7 @@ function renderProductionOrders(): void
         $defaultLocation=$page['locations'][0]['id']??null;
         $page['record']=$existing??['name'=>'Nueva','version'=>0,'status'=>'draft','lines'=>[],'notes'=>'','bom_id'=>inventoryId($_GET['bom_id']??null),
             'product_id'=>null,'quantity'=>'1.00','scheduled_date'=>commerceToday(),'component_location_id'=>$defaultLocation,'finished_location_id'=>$defaultLocation,
-            'lot_name'=>null,'expiration_date'=>null,'operations'=>[],'missing'=>0,'estimated_cost'=>'0.00','tracking_mode'=>'none'];
+            'lot_name'=>null,'expiration_date'=>null,'operations'=>[],'missing'=>0,'estimated_cost'=>'0.00','tracking_mode'=>'none','byproducts'=>[],'backorders'=>[]];
         if($page['view']==='form'&&$page['available']){
             $include=array_merge([(int)($page['record']['product_id']??0)],array_map('intval',array_column($page['record']['lines'],'product_id')));
             $page['products']=productionProducts($db,$include);
@@ -51,13 +51,21 @@ function renderProductionOrders(): void
         if($_SERVER['REQUEST_METHOD']==='POST'&&$page['available']){
             $action=$_POST['action']??'';$version=inventoryId($_POST['version']??null);
             if(!productionCsrfValid($page)){http_response_code(403);$page['errors'][]='La sesión del formulario no es válida. Recarga la página.';}
-            elseif($page['view']!=='form'||!in_array($action,['save_production','load_bom_lines','confirm_production','reset_production','finish_production','cancel_production'],true)){http_response_code(400);$page['errors'][]='La acción solicitada no es válida.';}
-            elseif(in_array($action,['confirm_production','reset_production','finish_production','cancel_production'],true)){
+            elseif($page['view']!=='form'||!in_array($action,['save_production','load_bom_lines','confirm_production','reserve_production','reset_production','finish_production','cancel_production'],true)){http_response_code(400);$page['errors'][]='La acción solicitada no es válida.';}
+            elseif(in_array($action,['confirm_production','reserve_production','reset_production','finish_production','cancel_production'],true)){
                 if(!$id)$page['errors'][]='Guarda la orden antes de continuar.';
                 else try{
-                    if($action==='confirm_production'){confirmProductionOrder($db,$id,$version);$_SESSION['production_flash']='Orden confirmada. Cuando termines de fabricar, pulsa «Terminar producción».';}
+                    if(in_array($action,['confirm_production','reserve_production'],true)){
+                        $short=$action==='confirm_production'?confirmProductionOrder($db,$id,$version):reserveProductionOrder($db,$id,$version);
+                        $_SESSION['production_flash']=($action==='confirm_production'?'Orden confirmada. ':'')
+                            .($short?'Se reservó lo disponible; aún falta: '.productionShortMessage($short).'. Recibe o traslada lo que falta y pulsa «Comprobar disponibilidad».':'Todos los componentes quedaron reservados. Cuando termines de fabricar, registra la producción.');
+                    }
                     elseif($action==='reset_production'){resetProductionOrder($db,$id,$version);$_SESSION['production_flash']='La orden volvió a borrador. Corrígela y confírmala de nuevo.';}
-                    elseif($action==='finish_production'){$result=finishProductionOrder($db,$id,$version);$_SESSION['production_flash']='Producción terminada. Se consumieron los componentes y el producto terminado entró al inventario con un costo unitario de '.$result['unit_cost'].'.';}
+                    elseif($action==='finish_production'){
+                        $result=finishProductionOrder($db,$id,$version,$_POST);
+                        $_SESSION['production_flash']='Producción terminada: entraron '.$result['produced'].' al inventario con un costo unitario de '.$result['unit_cost'].'.'
+                            .($result['backorder_id']?' El resto quedó en una nueva orden confirmada.':'');
+                    }
                     else{cancelProductionOrder($db,$id,$version);$_SESSION['production_flash']='Orden cancelada. Las existencias no cambiaron.';}
                     header('Location: index.php?id='.$id,true,303);exit;
                 }catch(InvalidArgumentException $e){$page['errors'][]=$e->getMessage();$page['record']=loadProductionOrder($db,$id)??$page['record'];}
@@ -91,6 +99,7 @@ function renderProductionOrders(): void
             if($page['search']!==''){$where.=' AND (o.name LIKE ? OR p.name LIKE ?)';$params[]='%'.$page['search'].'%';$params[]='%'.$page['search'].'%';}
             if($page['status']!==''){$where.=' AND o.status=?';$params[]=$page['status'];}
             $from=" FROM production_orders o JOIN inventory_products p ON p.id=o.product_id LEFT JOIN inventory_uoms u ON u.id=p.uom_id".$where;
+            $page['openShortages']=productionOpenShortages($db);
             $page['orders']=productionListPage($db,$page,'SELECT COUNT(*)'.$from,"SELECT o.*,p.name AS product_name,COALESCE(u.name,'Unidades') AS uom_name".$from." ORDER BY FIELD(o.status,'confirmed','draft','done','cancel'),o.scheduled_date DESC,o.id DESC",$params);
         }
     }catch(PDOException $e){
@@ -110,10 +119,10 @@ function renderProductionBoms(): void
             $existing=$id?loadProductionBom($db,$id):null;
             if(!$existing){http_response_code(404);$page['available']=false;$page['errors'][]='La lista de materiales solicitada no existe.';}
         }
-        $page['record']=$existing??['version'=>0,'active'=>1,'lines'=>[],'notes'=>'','reference'=>'','product_id'=>inventoryId($_GET['product_id']??null),
-            'quantity'=>'1.00','order_count'=>0,'estimated_cost'=>'0.00','estimated_unit_cost'=>'0.00','uom_name'=>''];
+        $page['record']=$existing??['version'=>0,'active'=>1,'lines'=>[],'byproducts'=>[],'notes'=>'','reference'=>'','product_id'=>inventoryId($_GET['product_id']??null),
+            'bom_type'=>($_GET['type']??'')==='kit'?'kit':'normal','quantity'=>'1.00','order_count'=>0,'estimated_cost'=>'0.00','estimated_unit_cost'=>'0.00','uom_name'=>''];
         if($page['view']==='form'&&$page['available']){
-            $include=array_merge([(int)($page['record']['product_id']??0)],array_map('intval',array_column($page['record']['lines'],'product_id')));
+            $include=array_merge([(int)($page['record']['product_id']??0)],array_map('intval',array_column($page['record']['lines'],'product_id')),array_map('intval',array_column($page['record']['byproducts'],'product_id')));
             $page['products']=productionProducts($db,$include);
         }
         if($_SERVER['REQUEST_METHOD']==='POST'&&$page['available']){
@@ -130,17 +139,21 @@ function renderProductionBoms(): void
             }else{
                 [$data,$page['errors']]=validateProductionBom($_POST,$page['products']);
                 [$lines,$lineErrors]=validateProductionLines($_POST['lines']??[],$page['products'],'lista de materiales');
-                $page['errors']=array_merge($page['errors'],$lineErrors);
+                [$byproducts,$byproductErrors]=$data['bom_type']==='kit'?[[],[]]:validateProductionByproducts($_POST['byproducts']??[],$page['products']);
+                $page['errors']=array_merge($page['errors'],$lineErrors,$byproductErrors);
                 if(!$page['errors']){
                     try{
-                        $saved=saveProductionBom($db,$data,$id,$version,$lines);
+                        $saved=saveProductionBom($db,$data,$id,$version,$lines,$byproducts);
                         $_SESSION['production_flash']='Lista de materiales guardada.';header('Location: listas.php?id='.$saved,true,303);exit;
                     }catch(InvalidArgumentException $e){$page['errors'][]=$e->getMessage();}
                 }
                 $page['record']=$data+['lines'=>array_map(static function(array $line) use($page){
                     $product=storageRecord($page['products'],$line['product_id']);
                     return ['product_id'=>$line['product_id'],'quantity'=>$line['quantity']??$line['quantity_input'],'product_name'=>$product['name']??'','uom_name'=>$product['uom_name']??'','cost_price'=>$product['cost_price']??'0.00'];
-                },$lines)]+$page['record'];
+                },$lines),'byproducts'=>array_map(static function(array $line) use($page){
+                    $product=storageRecord($page['products'],$line['product_id']);
+                    return ['product_id'=>$line['product_id'],'quantity'=>$line['quantity']??$line['quantity_input'],'cost_share'=>$line['cost_share_input']!==''?$line['cost_share_input']:$line['cost_share'],'uom_name'=>$product['uom_name']??''];
+                },$byproducts)]+$page['record'];
             }
         }
         if($page['view']==='list'&&$page['available']){
@@ -154,6 +167,31 @@ function renderProductionBoms(): void
     }catch(PDOException $e){
         error_log('Listas de materiales: '.$e->getMessage());http_response_code(503);$page['available']=false;
         $page['errors'][]='No se pudieron cargar las listas de materiales. Verifica que la migración de Producción esté aplicada.';
+    }
+    renderModulePage('produccion',false,$page);
+}
+
+function renderProductionShortages(): void
+{
+    $page=productionPageBase('shortages');$page['view']='list';
+    try{
+        $db=createDatabaseConnection();$page['databaseStatus']['connected']=true;$page['available']=true;
+        $page['resolved']=($_GET['resolved']??'')==='1';
+        if($_SERVER['REQUEST_METHOD']==='POST'){
+            if(!productionCsrfValid($page)){http_response_code(403);$page['errors'][]='La sesión del formulario no es válida. Recarga la página.';}
+            elseif(($_POST['action']??'')!=='resolve_shortage'){http_response_code(400);$page['errors'][]='La acción solicitada no es válida.';}
+            else try{
+                $ids=$_POST['ids']??[];$count=resolveProductionShortages($db,is_array($ids)?$ids:[],(int)permissionUser()['id']);
+                $_SESSION['production_flash']=$count?'Se marcaron '.$count.' '.($count===1?'faltante':'faltantes').' como revisados.':'Esos faltantes ya estaban revisados.';
+                header('Location: faltantes.php',true,303);exit;
+            }catch(InvalidArgumentException $e){$page['errors'][]=$e->getMessage();}
+        }
+        $page['total']=$page['resolved']?(int)$db->query('SELECT COUNT(*) FROM production_kit_shortages WHERE resolved_at IS NOT NULL')->fetchColumn():productionOpenShortages($db);
+        $page['pages']=max(1,(int)ceil($page['total']/50));$page['currentPage']=min(inventoryId($_GET['page']??null)??1,$page['pages']);
+        $page['shortages']=productionShortages($db,$page['resolved'],50,($page['currentPage']-1)*50);
+    }catch(PDOException $e){
+        error_log('Faltantes de kits: '.$e->getMessage());http_response_code(503);$page['available']=false;
+        $page['errors'][]='No se pudieron cargar los faltantes. Verifica que la migración de Producción esté aplicada.';
     }
     renderModulePage('produccion',false,$page);
 }
