@@ -29,6 +29,13 @@ try{
     foreach($raw->query("SELECT modules_json FROM platform_licenses WHERE license_type='internal'")->fetchAll(PDO::FETCH_COLUMN) as $modules){
         $list=json_decode($modules,true);productionCheck(in_array('produccion',$list,true)&&count($list)===count(array_unique($list)),'La licencia interna no habilita Producción una sola vez.');
     }
+    // Every license with Inventario receives Producción once; licenses without Inventario are untouched.
+    $raw->exec("INSERT INTO platform_organizations(name) VALUES('Licencias QA con inventario'),('Licencias QA sin inventario')");$withInventory=(int)$raw->lastInsertId();$withoutInventory=$withInventory+1;
+    $license=$raw->prepare("INSERT INTO platform_licenses(organization_id,license_type,state,modules_json,company_limit,user_limit) VALUES(?,'commercial','active',?,1,1)");
+    $license->execute([$withInventory,'["dashboard","inventario","ajustes"]']);$license->execute([$withoutInventory,'["dashboard","contactos","ajustes"]']);
+    $licenseMigration=require dirname(__DIR__).'/php/migrations/versioned/20261209125546_produccion_licencias_con_inventario.php';$licenseMigration($raw);$licenseMigration($raw);
+    $modulesOf=static fn(int $org):array=>json_decode((string)$raw->query('SELECT modules_json FROM platform_licenses WHERE organization_id='.$org)->fetchColumn(),true);
+    productionCheck($modulesOf($withInventory)===['dashboard','inventario','ajustes','produccion']&&$modulesOf($withoutInventory)===['dashboard','contactos','ajustes'],'La migración de licencias no agrega Producción solo donde hay Inventario.');
 
     $c=require dirname(__DIR__).'/php/config/database.php';
     $db=new CompanyConnection('mysql:host='.$c['host'].';port='.$c['port'].';dbname='.$s['database'].';charset=utf8mb4',$c['username'],$c['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false],[1],1,$actor,$raw->query('SELECT table_name FROM company_schema_tables')->fetchAll(PDO::FETCH_COLUMN));
@@ -65,6 +72,9 @@ try{
     productionReject(fn()=>saveProductionBom($db,$bomData,null,null,[['product_id'=>$service,'quantity'=>'1.00']]),'servicio');
     $bom=saveProductionBom($db,$bomData,null,null,[['product_id'=>$flour,'quantity'=>'1.00'],['product_id'=>$egg,'quantity'=>'3.00'],['product_id'=>$bag,'quantity'=>'2.00']]);
     $record=loadProductionBom($db,$bom);
+    // Deleting a component of a list is stopped by the relation; the generic delete shows its friendly 1451 message.
+    $blocked=0;try{$db->exec('DELETE FROM inventory_products WHERE id='.$egg);}catch(PDOException $e){$blocked=(int)($e->errorInfo[1]??0);}
+    productionCheck($blocked===1451,'Se pudo eliminar un producto usado en una lista de materiales.');
     productionCheck(count($record['lines'])===3&&$record['estimated_cost']==='3.70'&&$record['estimated_unit_cost']==='1.85','Costo estimado de la lista incorrecto: '.$record['estimated_cost'].' / '.$record['estimated_unit_cost']);
     productionReject(fn()=>saveProductionBom($db,$bomData,$bom,99,[['product_id'=>$flour,'quantity'=>'1.00']]),'otra ventana');
     productionCheck(toggleProductionBom($db,$bom,1)===false&&!in_array($bom,array_map('intval',array_column(productionActiveBoms($db),'id')),true),'Archivar no oculta la lista.');
@@ -90,12 +100,17 @@ try{
     productionReject(fn()=>finishProductionOrder($db,$id,2),'Confirma la orden');
     confirmProductionOrder($db,$id,2);
     productionReject(fn()=>saveProductionOrder($db,$order,$id,3,[]),'ya está confirmada');
+    // Back to draft to correct it, then confirm again; nothing moves meanwhile.
+    resetProductionOrder($db,$id,3);
+    productionCheck(loadProductionOrder($db,$id)['status']==='draft'&&loadProductionOrder($db,$id)['confirmed_at']===null,'La orden no volvió a borrador.');
+    productionReject(fn()=>resetProductionOrder($db,$id,4),'ya está en borrador');
+    confirmProductionOrder($db,$id,4);
     $before=[$quantity($flour,$stockRoom),$quantity($egg,$stockRoom),$lotQuantity($earlyLot,$stockRoom)];
-    productionReject(fn()=>finishProductionOrder($db,$id,3),'harina»: se necesitan 2.00 y hay 1.00');
+    productionReject(fn()=>finishProductionOrder($db,$id,5),'harina»: se necesitan 2.00 y hay 1.00');
     productionCheck([$quantity($flour,$stockRoom),$quantity($egg,$stockRoom),$lotQuantity($earlyLot,$stockRoom)]===$before,'Un rechazo por falta de componentes modificó existencias.');
     productionCheck((int)$db->query('SELECT COUNT(*) FROM inventory_operations WHERE production_order_id='.$id)->fetchColumn()===0,'Un rechazo dejó operaciones de producción.');
     $stock($flour,$stockRoom,'10.00');
-    $result=finishProductionOrder($db,$id,3);
+    $result=finishProductionOrder($db,$id,5);
     productionCheck($result===['total_cost'=>'7.40','unit_cost'=>'1.85'],'Costo real incorrecto: '.json_encode($result));
     productionCheck($quantity($flour,$stockRoom)==='8.00'&&$quantity($egg,$stockRoom)==='2.00'&&$quantity($cake,$finishedRoom)==='4.00','Existencias después de producir incorrectas.');
     productionCheck($lotQuantity($earlyLot,$stockRoom)==='0.00'&&$lotQuantity($lateLot,$stockRoom)==='2.00','No se consumieron primero los lotes que vencen antes.');
@@ -111,8 +126,8 @@ try{
         &&$ops[1]['name']===$done['name'].'-P'&&(int)$ops[1]['destination_location_id']===$finishedRoom&&$ops[0]['operation_type']==='production'&&$ops[1]['status']==='done','Operaciones de producción incorrectas: '.json_encode($ops));
     productionCheck((int)$db->query("SELECT COUNT(*) FROM inventory_operation_lines l JOIN inventory_operations o ON o.id=l.operation_id WHERE o.production_order_id=$id AND l.product_id=$bag")->fetchColumn()===0,'El consumible generó movimiento de existencias.');
     productionCheck((int)$db->query("SELECT COUNT(*) FROM inventory_lot_moves m JOIN inventory_operations o ON o.id=m.operation_id WHERE o.production_order_id=$id")->fetchColumn()===6,'Faltan movimientos de lote del consumo o del producto.');
-    productionReject(fn()=>finishProductionOrder($db,$id,4),'ya fue terminada');
-    productionReject(fn()=>cancelProductionOrder($db,$id,4),'ya fue terminada');
+    productionReject(fn()=>finishProductionOrder($db,$id,6),'ya fue terminada');
+    productionReject(fn()=>cancelProductionOrder($db,$id,6),'ya fue terminada');
 
     // A manual order without list, a cancelled draft and a serial product.
     $manual=saveProductionOrder($db,['bom_id'=>null,'lot_name'=>null]+['product_id'=>$bread]+$order,null,null,[['product_id'=>$flour,'quantity'=>'1.00']]);
@@ -129,7 +144,7 @@ try{
 
     echo "RUN permissions and routes\n";
     productionCheck(permissionRoute(authBasePath().'/modules/produccion/index.php',[])==='produccion.orders'&&permissionRoute(authBasePath().'/modules/produccion/listas.php',[])==='produccion.boms','Rutas de Producción sin permiso asociado.');
-    productionCheck(permissionAction('produccion.orders','finish_production',1)==='validate'&&permissionAction('produccion.orders','confirm_production',1)==='confirm'&&permissionAction('produccion.orders','load_bom_lines',null)==='create'&&permissionAction('produccion.boms','toggle_active',1)==='archive','Acciones de Producción mal asociadas.');
+    productionCheck(permissionAction('produccion.orders','finish_production',1)==='validate'&&permissionAction('produccion.orders','confirm_production',1)==='confirm'&&permissionAction('produccion.orders','reset_production',1)==='edit'&&permissionAction('produccion.orders','load_bom_lines',null)==='create'&&permissionAction('produccion.boms','toggle_active',1)==='archive','Acciones de Producción mal asociadas.');
     productionCheck(permissionOperationResource('production')==='produccion.orders'&&accessActionLabel('produccion.orders','validate')==='Terminar producción','La operación de producción no usa el permiso del módulo.');
 
     echo "RUN HTTP views\n";
@@ -168,5 +183,11 @@ try{
     productionCheck($status===200&&str_contains($lotView,'../produccion/index.php?id='.$id),'La trazabilidad del lote no muestra el consumo de producción.');
     [$status,$bad]=authTestRequest($s,'/modules/produccion/index.php?id='.$httpOrder,$cookie,$post($view,['action'=>'finish_production','version'=>'3']));
     productionCheck($status===200&&str_contains($bad,'ya fue terminada'),'Terminar dos veces por HTTP no muestra el rechazo.');
+    echo "RUN browser UI\n";
+    $uiDraft=saveProductionOrder($db,['bom_id'=>null,'lot_name'=>null,'product_id'=>$bread]+$order,null,null,[['product_id'=>$flour,'quantity'=>'1.00']]);
+    $env=getenv();$env['NEXO_TEST_BASE_URL']=$s['url'];$env['NEXO_TEST_LOGIN']=$login;$env['NEXO_TEST_PASSWORD']=$password;
+    $env['NEXO_PRODUCTION_UI']=json_encode(['bom'=>$bom,'draft'=>$uiDraft,'cake'=>$cake,'bread'=>$bread,'flour'=>$flour]);
+    $process=proc_open(['node',__DIR__.'/production-ui.js'],[0=>['pipe','r'],1=>STDOUT,2=>STDERR],$pipes,dirname(__DIR__),$env,['bypass_shell'=>true,'create_new_console'=>false]);fclose($pipes[0]);
+    productionCheck(proc_close($process)===0,'La prueba de interfaz de Producción falló.');
     echo "PASS production: repeatable migration, bills of materials with estimated cost, scaled orders, draft → confirmed → done, FEFO lot consumption, consumables without stock, reservations, all-or-nothing stock and real cost, permissions and HTTP views linked from inventory.\n";
 }finally{unset($GLOBALS['company_context']);if($cookie&&is_file($cookie))unlink($cookie);stopAuthTestServer($s);}

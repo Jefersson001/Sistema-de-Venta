@@ -51,11 +51,12 @@ function renderProductionOrders(): void
         if($_SERVER['REQUEST_METHOD']==='POST'&&$page['available']){
             $action=$_POST['action']??'';$version=inventoryId($_POST['version']??null);
             if(!productionCsrfValid($page)){http_response_code(403);$page['errors'][]='La sesión del formulario no es válida. Recarga la página.';}
-            elseif($page['view']!=='form'||!in_array($action,['save_production','load_bom_lines','confirm_production','finish_production','cancel_production'],true)){http_response_code(400);$page['errors'][]='La acción solicitada no es válida.';}
-            elseif(in_array($action,['confirm_production','finish_production','cancel_production'],true)){
+            elseif($page['view']!=='form'||!in_array($action,['save_production','load_bom_lines','confirm_production','reset_production','finish_production','cancel_production'],true)){http_response_code(400);$page['errors'][]='La acción solicitada no es válida.';}
+            elseif(in_array($action,['confirm_production','reset_production','finish_production','cancel_production'],true)){
                 if(!$id)$page['errors'][]='Guarda la orden antes de continuar.';
                 else try{
                     if($action==='confirm_production'){confirmProductionOrder($db,$id,$version);$_SESSION['production_flash']='Orden confirmada. Cuando termines de fabricar, pulsa «Terminar producción».';}
+                    elseif($action==='reset_production'){resetProductionOrder($db,$id,$version);$_SESSION['production_flash']='La orden volvió a borrador. Corrígela y confírmala de nuevo.';}
                     elseif($action==='finish_production'){$result=finishProductionOrder($db,$id,$version);$_SESSION['production_flash']='Producción terminada. Se consumieron los componentes y el producto terminado entró al inventario con un costo unitario de '.$result['unit_cost'].'.';}
                     else{cancelProductionOrder($db,$id,$version);$_SESSION['production_flash']='Orden cancelada. Las existencias no cambiaron.';}
                     header('Location: index.php?id='.$id,true,303);exit;

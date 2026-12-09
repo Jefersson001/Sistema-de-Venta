@@ -231,7 +231,7 @@ function productionOrderLock(PDO $db,int $id,?int $version,array $statuses=['dra
     if((int)$current['version']!==$version)throw new InvalidArgumentException('La orden cambió en otra ventana. Recarga antes de continuar.');
     if(!in_array($current['status'],$statuses,true))throw new InvalidArgumentException(match($current['status']){
         'done'=>'La orden ya fue terminada y no admite cambios.','cancel'=>'La orden está cancelada.',
-        'confirmed'=>'La orden ya está confirmada. Termínala o cancélala.',default=>'Confirma la orden antes de terminarla.'});
+        'confirmed'=>'La orden ya está confirmada. Vuelve a borrador para corregirla, termínala o cancélala.',default=>in_array('confirmed',$statuses,true)?'Confirma la orden antes de continuar.':'La orden ya no está en borrador.'});
     return $current;
 }
 
@@ -318,6 +318,18 @@ function confirmProductionOrder(PDO $db,int $id,?int $version): void
         if(!$lines)throw new InvalidArgumentException('Agrega al menos un componente antes de confirmar la orden.');
         productionRequireProducts($db,(int)$order['product_id'],$lines);
         $db->prepare("UPDATE production_orders SET status='confirmed',confirmed_at=CURRENT_TIMESTAMP,version=version+1 WHERE id=?")->execute([$id]);
+        $db->commit();
+    }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+}
+
+/** A confirmed order goes back to draft to correct it. Nothing was moved yet. */
+function resetProductionOrder(PDO $db,int $id,?int $version): void
+{
+    workflowBegin($db);
+    try{
+        $order=productionOrderLock($db,$id,$version,['draft','confirmed']);
+        if($order['status']==='draft')throw new InvalidArgumentException('La orden ya está en borrador.');
+        $db->prepare("UPDATE production_orders SET status='draft',confirmed_at=NULL,version=version+1 WHERE id=?")->execute([$id]);
         $db->commit();
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
