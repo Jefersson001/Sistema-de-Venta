@@ -32,6 +32,7 @@ function companyResourceTable(string $resource): ?string
         'venta_directa.returns'=>'direct_sale_actions','venta_directa.closing'=>'direct_day_closings',
         'contactos.contacts'=>'contacts','inventario.products'=>'inventory_products',
         'inventario.lots'=>'inventory_lots','inventario.adjustments'=>'inventory_adjustments',
+        'produccion.orders'=>'production_orders','produccion.boms'=>'production_boms',
         'ventas.orders'=>'sales_quotations','compras.orders'=>'purchase_orders',
         'inventario.deliveries','inventario.receipts','inventario.internal'=>'inventory_operations',
         'contabilidad.customer_invoices','contabilidad.supplier_invoices','ventas.commissions'=>'accounting_invoices',
@@ -78,6 +79,7 @@ function companyRouteTable(string $path,array $query): ?string
         'inventario/operaciones.php'=>'inventory_operations','contabilidad/index.php','ventas/comisiones.php'=>'accounting_invoices',
         'inventario/lotes.php'=>'inventory_lots','inventario/ajustes.php'=>'inventory_adjustments','inventario/unidades.php'=>'inventory_uoms',
         'contabilidad/pagos.php'=>'accounting_payments','contabilidad/tesoreria.php'=>'accounting_treasury_documents',
-        'ventas/pagos-comisiones.php'=>'sales_commission_payments',default=>null,
+        'ventas/pagos-comisiones.php'=>'sales_commission_payments',
+        'produccion/index.php'=>'production_orders','produccion/listas.php'=>'production_boms',default=>null,
     };
 }

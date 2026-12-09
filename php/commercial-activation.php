@@ -42,7 +42,7 @@ function demoActivationReview(PDO $db,array $env,bool $lock=false): array
     $add('group_isolation','Grupos del usuario pertenecientes al sistema o a su organización',(int)$q->fetchColumn()===0,'accesos');
     $add('limits','Empresas y usuarios dentro de los límites de licencia',$usage['companies']<=(int)$license['company_limit']&&$usage['users']<=(int)$license['user_limit'],'accesos');
     $permissions=$user?resolveAccessGroupPermissions($db,$user['group_ids']):[];
-    $resources=['dashboard'=>'dashboard.business','contactos'=>'contactos.contacts','inventario'=>'inventario.products','ventas'=>'ventas.orders','compras'=>'compras.orders','contabilidad'=>'contabilidad.customer_invoices','restaurante'=>'restaurante.accounts','venta_directa'=>'venta_directa.sales','compra_directa'=>'compra_directa.purchases','ajustes'=>'ajustes.company'];
+    $resources=['dashboard'=>'dashboard.business','contactos'=>'contactos.contacts','inventario'=>'inventario.products','produccion'=>'produccion.orders','ventas'=>'ventas.orders','compras'=>'compras.orders','contabilidad'=>'contabilidad.customer_invoices','restaurante'=>'restaurante.accounts','venta_directa'=>'venta_directa.sales','compra_directa'=>'compra_directa.purchases','ajustes'=>'ajustes.company'];
     $modules=json_decode($license['modules_json'],true,512,JSON_THROW_ON_ERROR);
     foreach($modules as $module)if(isset($resources[$module]))$add('permission_'.$module,'Permiso de acceso: '.(accessModules()[$module]??$module),accessPermissionAllows($permissions,$resources[$module].'.read'),'accesos');
     $rate=null;

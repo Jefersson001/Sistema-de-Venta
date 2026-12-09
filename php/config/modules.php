@@ -27,6 +27,14 @@ return [
         'color' => 'emerald',
         'features' => ['Productos y categorías', 'Existencias', 'Movimientos de almacén'],
     ],
+    'produccion' => [
+        'name' => 'Producción',
+        'description' => 'Fabrica productos a partir de sus componentes y actualiza el inventario.',
+        'category' => 'Operaciones',
+        'initials' => 'PR',
+        'color' => 'amber',
+        'features' => ['Listas de materiales', 'Órdenes de producción', 'Costo real de fabricación'],
+    ],
     'compras' => [
         'name' => 'Compras',
         'description' => 'Da seguimiento a proveedores y órdenes de compra.',

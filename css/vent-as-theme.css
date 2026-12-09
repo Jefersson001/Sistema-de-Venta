@@ -35,6 +35,7 @@
 .module-art-venta_directa { --module-art-x: 2.692998%; --module-art-y: 76.063830%; }
 [data-module="contabilidad"] { --module-accent: #6750C8; --module-tint: #EEE9FC; --module-ink: #51409B; --module-button-end: #DCD4FC; }
 [data-module="restaurante"] { --module-accent: #E68B22; --module-tint: #FFF1D8; --module-ink: #875007; --module-button-end: #FFEAA8; }
+[data-module="produccion"] { --module-accent: #0F8F7E; --module-tint: #E2F6F2; --module-ink: #0B6358; --module-button-end: #BFEDE3; }
 [data-module="ajustes"] { --module-accent: #159CB4; --module-tint: #E0F6FA; --module-ink: #086A7E; --module-button-end: #BCEBF3; }
 
 body { color: var(--vent-text); background-color: var(--vent-background); }

@@ -48,6 +48,8 @@ function navigationSearchCatalog(): array
         $keywords=match($section){'currencies','currency_settings'=>'tasa tasas cambio BCV dólar bolívar divisas','methods'=>'métodos pagos','payment_terms'=>'plazos pagos',default=>''};
         $add('contabilidad',['Configuración',$label],'configuracion.php?section='.$section,$keywords);
     }
+    $add('produccion',['Órdenes de producción'],'index.php','fabricar fabricación manufactura elaborar');
+    $add('produccion',['Listas de materiales'],'listas.php','receta fórmula componentes ingredientes insumos');
     $add('restaurante',['Mapa de mesas'],'index.php','salón atención');
     $add('restaurante',['Cuentas'],'cuentas.php','pedidos consumo comensales');
     $add('restaurante',['Configuración','Áreas'],'configuracion.php?section=restaurant_areas');

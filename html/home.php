@@ -6,6 +6,7 @@ $cardCopy=[
  'dashboard'=>['Dashboard','Resumen del negocio, indicadores y actividad reciente.'],
  'contactos'=>['Contactos & CRM','Centraliza clientes, proveedores y sus datos de contacto.'],
  'inventario'=>['Inventario','Organiza productos, existencias, variantes y movimientos.'],
+ 'produccion'=>['Producción','Arma listas de materiales y fabrica productos que entran al inventario.'],
  'compras'=>['Compras','Da seguimiento a proveedores, órdenes y recepciones.'],
  'ventas'=>['Ventas','Gestiona órdenes de venta, entregas y facturación.'],
  'contabilidad'=>['Contabilidad','Controla cobros, pagos, cuentas pendientes y tesorería.'],

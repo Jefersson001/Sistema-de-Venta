@@ -30,6 +30,9 @@
                     <?php if ($moduleKey === 'restaurante'): ?>
                         <a class="module-navigation-link <?= ($modulePageData['area']??'')==='map'?'module-navigation-active':'' ?>" href="index.php">Mapa de mesas</a>
                         <a class="module-navigation-link <?= ($modulePageData['area']??'')==='accounts'?'module-navigation-active':'' ?>" href="cuentas.php">Cuentas</a>
+                    <?php elseif ($moduleKey === 'produccion'): ?>
+                        <?php if (permissionHas('produccion.orders')): ?><a class="module-navigation-link <?= ($modulePageData['area']??'')==='orders'?'module-navigation-active':'' ?>" href="index.php" <?= ($modulePageData['area']??'')==='orders'?'aria-current="page"':'' ?>>Órdenes de producción</a><?php endif; ?>
+                        <?php if (permissionHas('produccion.boms')): ?><a class="module-navigation-link <?= ($modulePageData['area']??'')==='boms'?'module-navigation-active':'' ?>" href="listas.php" <?= ($modulePageData['area']??'')==='boms'?'aria-current="page"':'' ?>>Listas de materiales</a><?php endif; ?>
                     <?php elseif ($moduleKey === 'ajustes'): ?>
                         <a class="module-navigation-link <?= ($modulePageData['area']??'')==='licenses'?'module-navigation-active':'' ?>" href="licencias.php" <?= ($modulePageData['area']??'')==='licenses'?'aria-current="page"':'' ?>>Licencias</a>
                         <a class="module-navigation-link <?= ($modulePageData['area']??'')==='settings'?'module-navigation-active':'' ?>" href="index.php" <?= ($modulePageData['area']??'')==='settings'?'aria-current="page"':'' ?>>Ajustes generales</a>
@@ -58,13 +61,15 @@
                         </div></details>
                         <details class="module-menu"><summary class="module-navigation-link <?= ($modulePageData['area'] ?? '') === 'reports' ? 'module-navigation-active' : '' ?>">Informes <span aria-hidden="true">▾</span></summary><div class="module-menu-options"><a href="informes.php?view=movements">Historial de movimientos</a><a href="informes.php?view=stock">Existencias por ubicación</a></div></details>
                     <?php endif; ?>
-                    <?php if (!in_array($moduleKey,['dashboard','ajustes'],true)): ?><?php $isConfigurationArea=$isConfiguration||($modulePageData['area']??'')==='uoms'; ?><a class="module-navigation-link <?= $isConfigurationArea ? 'module-navigation-active' : '' ?>" href="configuracion.php" <?= $isConfigurationArea ? 'aria-current="page"' : '' ?>><span aria-hidden="true">⚙</span> Configuración</a><?php endif; ?>
+                    <?php if (!in_array($moduleKey,['dashboard','ajustes','produccion'],true)): ?><?php $isConfigurationArea=$isConfiguration||($modulePageData['area']??'')==='uoms'; ?><a class="module-navigation-link <?= $isConfigurationArea ? 'module-navigation-active' : '' ?>" href="configuracion.php" <?= $isConfigurationArea ? 'aria-current="page"' : '' ?>><span aria-hidden="true">⚙</span> Configuración</a><?php endif; ?>
                 </nav><?php endif; ?>
                 <?php if (empty($modulePageData['salesWizard'])) require __DIR__.'/partials/module-context.php'; ?>
                 <?php if ($moduleKey === 'restaurante' && $modulePageData !== null): ?>
                     <?php require __DIR__.'/restaurant/page.php'; ?>
                 <?php elseif ($moduleKey === 'ajustes' && $modulePageData !== null): ?>
                     <?php require __DIR__.'/settings/page.php'; ?>
+                <?php elseif ($moduleKey === 'produccion' && ! $isConfiguration && $modulePageData !== null): ?>
+                    <?php require __DIR__.'/production/'.(($modulePageData['area']??'')==='boms'?'boms.php':'orders.php'); ?>
                 <?php elseif ($moduleKey === 'dashboard' && ! $isConfiguration && $modulePageData !== null): ?>
                     <?php require __DIR__ . '/dashboard.php'; ?>
                 <?php elseif ($moduleKey === 'contactos' && $modulePageData !== null): ?>

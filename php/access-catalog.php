@@ -5,7 +5,7 @@ function accessModules(): array
 {
     return ['dashboard'=>'Dashboard','contactos'=>'Contactos','ventas'=>'Ventas','venta_directa'=>'Ventas Directas',
         'compras'=>'Compras','compra_directa'=>'Compras Directas','inventario'=>'Inventario',
-        'contabilidad'=>'Contabilidad','restaurante'=>'Restaurante','ajustes'=>'Ajustes'];
+        'produccion'=>'Producción','contabilidad'=>'Contabilidad','restaurante'=>'Restaurante','ajustes'=>'Ajustes'];
 }
 
 function accessActions(): array
@@ -55,6 +55,8 @@ function accessResources(): array
         ['inventario','stock','Existencias por ubicación','read',false],
         ['inventario','movements','Historial de movimientos','read',false],
         ['inventario','configuration','Categorías, almacenes y ubicaciones','read,configure',false],
+        ['produccion','boms','Listas de materiales','read,create,edit,archive',false],
+        ['produccion','orders','Órdenes de producción','read,create,edit,confirm,validate,cancel',false],
         ['contabilidad','customer_invoices','Facturas y notas de crédito de clientes','read,edit,confirm,send,cancel,credit,register_payment,settle_payment,unallocate',true],
         ['contabilidad','supplier_invoices','Facturas y notas de crédito de proveedores','read,edit,confirm,send,cancel,credit,register_payment,settle_payment,unallocate',false],
         ['contabilidad','customer_payments','Pagos de clientes','read,create,edit,confirm,settle_payment,cancel,allocate,unallocate,reverse',false],
@@ -86,6 +88,7 @@ function accessActionLabel(string $resource,string $action): string
 {
     if($resource==='inventario.deliveries'&&$action==='send')return 'Enviar por correo';
     if($resource==='venta_directa.requests')return match($action){'confirm'=>'Aprobar solicitud','validate'=>'Entregar o recibir mercancía','cancel'=>'Rechazar o cancelar',default=>accessActions()[$action]};
+    if($resource==='produccion.orders'&&$action==='validate')return 'Terminar producción';
     if($resource==='restaurante.accounts')return match($action){'confirm'=>'Facturar','pay'=>'Cobrar','cancel'=>'Cerrar sin consumo',default=>accessActions()[$action]};
     return accessActions()[$action];
 }
@@ -101,6 +104,8 @@ function accessResourceHelp(string $resource): string
         'venta_directa.configuration'=>'Define por cliente un límite en moneda principal y política Advertir y permitir o Bloquear. El control considera deuda sin cobro confirmado y vencimientos; solo se aplica al crédito nuevo en Ventas Directas.',
         'inventario.products'=>'Productos principales y variantes comparten estos permisos. Costos y comisiones conservan sus permisos específicos.',
         'inventario.configuration'=>'Incluye categorías y la casilla Es para restaurante, además de almacenes y ubicaciones.',
+        'produccion.boms'=>'Recetas o fórmulas: qué componentes y cuánto de cada uno se necesitan para fabricar un producto. Archivar oculta la lista para órdenes nuevas.',
+        'produccion.orders'=>'Crear y Editar preparan órdenes en borrador. Terminar producción consume los componentes y agrega el producto terminado al inventario, con su costo.',
         'restaurante.tables'=>'Consultar muestra el mapa. Editar permite marcar mesas libres, reservadas o por limpiar.',
         'restaurante.accounts'=>'Crear y Editar permiten tomar pedidos y gestionar mesas. Facturar y Cobrar se necesitan juntos para completar el cobro, incluidos pagos combinados, reparto y comprobante. Cerrar sin consumo descarta el pedido sin facturar.',
         'restaurante.configuration'=>'Crear y editar áreas y mesas. No concede permisos para cobrar.',

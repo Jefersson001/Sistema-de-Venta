@@ -95,7 +95,7 @@ function platformSaveLicense(PDO $db,array $input,int $actor,?int $org=null): in
         if(!$data['ends_on'])throw new InvalidArgumentException('Indica la fecha de fin de la licencia.');
     }
     if($data['ends_on']&&(!$data['starts_on']||$data['ends_on']<$data['starts_on']))throw new InvalidArgumentException('La fecha final debe ser igual o posterior al inicio.');
-    $modules=$input['modules']??[];$allowed=['dashboard','contactos','ventas','venta_directa','compras','compra_directa','inventario','contabilidad','restaurante','ajustes'];
+    $modules=$input['modules']??[];$allowed=['dashboard','contactos','ventas','venta_directa','compras','compra_directa','inventario','produccion','contabilidad','restaurante','ajustes'];
     if(!is_array($modules)||!array_is_list($modules)||array_diff($modules,$allowed))throw new InvalidArgumentException('Selecciona módulos válidos.');
     // Settings remain available for account/company administration. Other permissions still apply.
     $modules[]='ajustes';$data['modules_json']=json_encode(array_values(array_unique($modules)),JSON_THROW_ON_ERROR);

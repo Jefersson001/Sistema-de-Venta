@@ -12,6 +12,7 @@ function kontaIcon(string $name,string $class=''): string {
         'venta_directa'=>'<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 5h4m-2 4-3 4h6l-3 4m-1 2h2"/>',
         'compra_directa'=>'<path d="M3 3h2l3 12h10l3-9H6m6 1v6m-3-3 3 3 3-3"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>',
         'contabilidad'=>'<path d="M12 3v18M3 7h18M6 7l-4 8h8L6 7Zm12 0-4 8h8l-4-8ZM8 21h8"/>',
+        'produccion'=>'<path d="M3 21V11l5 3v-3l5 3v-3l5 3V4h3v17H3Zm4-4h2m3 0h2m3 0h2"/>',
         'restaurante'=>'<path d="M3 20h18M4 16a8 8 0 0 1 16 0H4Zm8-12V2m-2 2h4m-2 0v4"/>',
         'ajustes'=>'<path d="m9 3-1 3-3 1-2 3 2 2-1 4 3 2 3-1 3 3 3-2 1-3 4-1v-4l-3-2-1-3-4 1-3-2-1 2Z"/><circle cx="12" cy="12" r="3"/>',
         'search'=>'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
