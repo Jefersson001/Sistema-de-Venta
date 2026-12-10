@@ -17,7 +17,7 @@
 <span class="konta-auth-lock"><?= kontaIcon('lock') ?></span><span class="konta-eyebrow"><?= $mode==='login'?'BIENVENIDO DE NUEVO':'TU CUENTA KONTA' ?></span>
 <h2 id="auth-title"><?= $mode==='login'?'Inicia sesión en Konta':($mode==='activate'?'Crea tu administrador':'Cambia tu contraseña') ?></h2>
 <p class="konta-auth-subtitle"><?= $mode==='login'?'Ingresa tus datos para acceder a tu espacio de trabajo.':($mode==='activate'?'Esta será la primera cuenta administradora del negocio.':($user['must_change_password']?'Elige una contraseña personal para reemplazar la temporal y continuar.':'Introduce tu contraseña actual y elige una nueva.')) ?></p>
-<?php foreach($errors as $error): ?><p class="notice notice-error" role="alert"><?= authEscape($error) ?></p><?php endforeach; ?>
+<?php if(!empty($notice)&&!$errors): ?><p class="notice" role="status"><?= authEscape($notice) ?></p><?php endif; ?><?php foreach($errors as $error): ?><p class="notice notice-error" role="alert"><?= authEscape($error) ?></p><?php endforeach; ?>
 <form method="post" action="<?= authBasePath().($mode==='login'?'/login.php':($mode==='activate'?'/activar.php':'/cambiar-contrasena.php')) ?>">
 <input type="hidden" name="csrf" value="<?= authEscape($_SESSION['auth_csrf']) ?>"><?php if($mode==='login'): ?><input type="hidden" name="next" value="<?= authEscape($next) ?>"><?php endif; ?>
 <?php if($mode==='activate'): ?><label>Nombre *<input name="name" required maxlength="160" autocomplete="name" value="<?= authEscape($input['name']??'') ?>"></label><?php endif; ?>

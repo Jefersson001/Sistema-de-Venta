@@ -179,7 +179,7 @@ function permissionAction(string $resource,mixed $action,?int $id): ?string
         'check_ready'=>'reserve','validate_operation'=>'validate','create_return'=>'return',
         'reverse_invoice','create_credit'=>'credit','register_payment'=>'register_payment','settle_payment'=>'settle_payment',
         'apply_existing_payment','apply_payment'=>'allocate','unapply_payment'=>'unallocate','pay_commission'=>'pay',
-        'reverse_payment','reverse_treasury'=>'reverse','reset_password'=>'password',default=>null};
+        'reverse_payment','reverse_treasury'=>'reverse','reset_password'=>'password','end_session'=>'edit',default=>null};
 }
 function permissionModuleUrl(string $module): ?string
 {

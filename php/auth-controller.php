@@ -12,6 +12,7 @@ function renderAuthentication(string $mode): void
         $db=createDatabaseConnection();
         if(!in_array($_SERVER['REQUEST_METHOD'],['GET','POST'],true)){header('Allow: GET, POST');authStop(405,'El método solicitado no está disponible.');}
         if($mode==='login') {
+            $notice=is_string($_SESSION['auth_notice']??null)?$_SESSION['auth_notice']:null;unset($_SESSION['auth_notice']);
             if($logged=authCurrentUser()){header('Location: '.authBasePath().($logged['must_change_password']?'/cambiar-contrasena.php':'/index.php'),true,303);return;}
         } elseif($mode==='activate') {
             if(isset($_GET['token'])) {

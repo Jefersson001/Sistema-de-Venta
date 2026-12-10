@@ -3,6 +3,16 @@ declare(strict_types=1);
 require_once __DIR__.'/access-repository.php';
 require_once __DIR__.'/platform-licensing.php';
 
+/** Close another user's active session so that user can sign in again on any device. */
+function endAuthUserSession(PDO $db,int $id,int $actor): void
+{
+    require_once __DIR__.'/auth.php';authRequireAdminActor($db,$actor,'edit');
+    if(platformInstalled($db))platformAssertTarget($db,$actor,'auth_users',$id);
+    if($id===$actor)throw new InvalidArgumentException('Para cerrar tu propia sesión usa «Cerrar sesión» en el menú de tu usuario.');
+    $q=$db->prepare('SELECT id FROM auth_users WHERE id=?');$q->execute([$id]);if(!$q->fetchColumn())throw new InvalidArgumentException('El usuario ya no existe.',404);
+    authReleaseSession($db,$id);
+}
+
 function authPassword(mixed $password): string
 {
     if(!is_string($password)||mb_strlen($password,'UTF-8')<8||strlen($password)>72||str_contains($password,"\0")) {
@@ -35,7 +45,7 @@ function loadAuthUser(PDO $db,int $id): ?array
 {
     $query=$db->prepare('SELECT * FROM auth_users WHERE id=?');
     $query->execute([$id]);$user=$query->fetch();if(!$user)return null;
-    unset($user['password_hash'],$user['creation_key']);
+    unset($user['password_hash'],$user['creation_key'],$user['session_token_hash']);
     $query=$db->prepare('SELECT g.id,g.name,g.active,g.system_key FROM access_groups g JOIN auth_user_groups ug ON ug.group_id=g.id WHERE ug.user_id=? ORDER BY g.name,g.id');
     $query->execute([$id]);$user['groups']=$query->fetchAll();$user['group_ids']=array_map(static fn($g)=>(int)$g['id'],$user['groups']);
     $user['administrator']=authUserIsAdministrator($db,$id);
@@ -61,6 +71,8 @@ function validateAuthUser(PDO $db,array $input,?array $existing=null): array
     if(!is_string($login)||!preg_match('/^[a-z0-9._@+\-]{3,120}$/D',strtolower(trim($login))))throw new InvalidArgumentException('El usuario debe tener entre 3 y 120 caracteres: letras sin acentos, números, punto, guion o @.');
     if(!is_string($email)||strlen($email)>160||($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL)))throw new InvalidArgumentException('Escribe un correo electrónico válido.');
     $active=$input['active']??'0';if(!in_array($active,['0','1',0,1],true))throw new InvalidArgumentException('El estado del usuario no es válido.');
+    // Imports and older forms omit the field: keep the stored choice, or one session for new users.
+    $single=$input['single_session']??($existing['single_session']??1);if(!in_array($single,['0','1',0,1],true))throw new InvalidArgumentException('La opción de sesión única no es válida.');
     $contact=$input['contact_id']??'';$contactId=$contact===''||$contact===null?null:accessId($contact);
     if($contact!==''&&$contact!==null&&!$contactId)throw new InvalidArgumentException('Selecciona un contacto válido.');
     if($contactId) {
@@ -76,7 +88,7 @@ function validateAuthUser(PDO $db,array $input,?array $existing=null): array
         $ids[$id]=$id;
     }
     sort($ids,SORT_NUMERIC);
-    return ['name'=>trim($name),'login'=>strtolower(trim($login)),'email'=>trim($email),'contact_id'=>$contactId,'active'=>(int)$active,'groups'=>$ids];
+    return ['name'=>trim($name),'login'=>strtolower(trim($login)),'email'=>trim($email),'contact_id'=>$contactId,'active'=>(int)$active,'single_session'=>(int)$single,'groups'=>$ids];
 }
 
 function authEnsureAdministratorRemains(PDO $db): void
@@ -159,13 +171,13 @@ function saveAuthUser(PDO $db,array $input,?int $id,?int $version,int $actor,?st
             $oldGroups=$existing['group_ids'];sort($oldGroups,SORT_NUMERIC);
             $invalidate=$data['login']!==$existing['login']||$data['active']!==(int)$existing['active']
                 ||$data['contact_id']!==($existing['contact_id']===null?null:(int)$existing['contact_id'])||$oldGroups!==$data['groups'];
-            $db->prepare('UPDATE auth_users SET name=?,login=?,email=?,contact_id=?,active=?,version=version+1,auth_version=auth_version+? WHERE id=?')
-                ->execute([$data['name'],$data['login'],$data['email'],$data['contact_id'],$data['active'],(int)$invalidate,$id]);
+            $db->prepare('UPDATE auth_users SET name=?,login=?,email=?,contact_id=?,active=?,single_session=?,version=version+1,auth_version=auth_version+? WHERE id=?')
+                ->execute([$data['name'],$data['login'],$data['email'],$data['contact_id'],$data['active'],$data['single_session'],(int)$invalidate,$id]);
         } else {
             $password=authPassword($input['password']??null);
             if(!is_string($input['password_confirmation']??null)||!hash_equals($password,$input['password_confirmation']))throw new InvalidArgumentException('Las contraseñas no coinciden.');
-            $db->prepare('INSERT INTO auth_users(name,login,email,contact_id,active,password_hash,creation_key) VALUES(?,?,?,?,?,?,?)')
-                ->execute([$data['name'],$data['login'],$data['email'],$data['contact_id'],$data['active'],password_hash($password,PASSWORD_DEFAULT),$creationKey]);
+            $db->prepare('INSERT INTO auth_users(name,login,email,contact_id,active,single_session,password_hash,creation_key) VALUES(?,?,?,?,?,?,?,?)')
+                ->execute([$data['name'],$data['login'],$data['email'],$data['contact_id'],$data['active'],$data['single_session'],password_hash($password,PASSWORD_DEFAULT),$creationKey]);
             $id=(int)$db->lastInsertId();
             if($licensed)$db->prepare('UPDATE auth_users SET organization_id=? WHERE id=?')->execute([$org,$id]);
         }

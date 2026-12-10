@@ -41,6 +41,9 @@ function renderAuthUsers(): void
                     } elseif($action==='reset_password'&&$id) {
                         resetAuthUserPassword($db,$id,accessId($_POST['version']??null)??0,(int)$actor['id'],$_POST['password']??null,$_POST['password_confirmation']??null);
                         $saved=$id;$_SESSION['settings_flash']='Contraseña temporal restablecida. El usuario deberá cambiarla al entrar.';
+                    } elseif($action==='end_session'&&$id) {
+                        endAuthUserSession($db,$id,(int)$actor['id']);
+                        $saved=$id;$_SESSION['settings_flash']='Sesión cerrada. El usuario ya puede iniciar sesión desde cualquier dispositivo.';
                     } else throw new InvalidArgumentException('La operación no es válida.',400);
                     if($saved===(int)$actor['id']&&(int)loadAuthUser($db,$saved)['auth_version']!==(int)$actor['auth_version']) {
                         authForgetSession();header('Location: '.authBasePath().'/login.php',true,303);return;
@@ -58,6 +61,12 @@ function renderAuthUsers(): void
                     $page['reopenPassword']=($_POST['action']??null)==='reset_password';
                 }
             }
+        }
+        if($page['view']==='form'&&$id) {
+            $row=authSessionRow($db,$id);$now=time();
+            $page['session']=$row===null?null:['available'=>true,'single'=>(bool)$row['single_session'],'active'=>$row['session_token_hash']!==null&&(int)$row['session_auth_version']===(int)$row['auth_version']
+                &&$now-(int)$row['session_seen']<=AUTH_SESSION_HOLD_SECONDS&&$now-(int)$row['session_started']<=AUTH_MAX_SECONDS,
+                'device'=>authDeviceLabel($row['session_agent']),'ip'=>$row['session_ip'],'started'=>(int)$row['session_started'],'seen'=>(int)$row['session_seen'],'own'=>$id===(int)$actor['id']];
         }
         if($page['view']==='form') {
             $page['groups']=$db->query('SELECT id,name,description,active FROM access_groups ORDER BY name,id')->fetchAll();
