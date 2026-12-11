@@ -36,6 +36,22 @@ function renderInventoryOperations(): void
         }
         $page['record'] = $existing ?? ['name' => 'Nuevo', 'version' => 0, 'status' => 'draft', 'lines' => [], 'scheduled_date' => (new DateTimeImmutable('now', new DateTimeZone('America/Caracas')))->format('Y-m-d')];
         $page['storage'] = loadStorageRelations($db);
+        $page['intercompanyTargets'] = []; $page['intercompanyLocations'] = []; $page['intercompanyInfo'] = null;
+        if ($type === 'internal' && $page['view'] === 'form' && $page['available']) {
+            require_once __DIR__ . '/inventory-intercompany.php';
+            $role = $existing['intercompany_role'] ?? null;
+            $page['intercompanyTargets'] = $role === 'in' ? [] : intercompanyTargets();
+            if ($page['intercompanyTargets'] || $role) {
+                $raw = intercompanyConnection();
+                foreach ($page['intercompanyTargets'] as $company => $name) $page['intercompanyLocations'][$company] = intercompanyLocations($raw, $company);
+                if ($role) {
+                    $other = (int) $existing['intercompany_company_id']; $location = '';
+                    foreach ($role === 'out' ? intercompanyLocations($raw, $other) : [] as $row) if ($row['id'] === (int) $existing['intercompany_location_id']) $location = $row['label'];
+                    $linked = $raw->prepare('SELECT name FROM inventory_operations WHERE id = ? AND company_id = ?'); $linked->execute([$existing['intercompany_operation_id'], $other]);
+                    $page['intercompanyInfo'] = ['role' => $role, 'company' => intercompanyCompanyName($raw, $other), 'location' => $location, 'operation' => $linked->fetchColumn() ?: null];
+                }
+            }
+        }
         if ($page['view'] === 'form' && $page['available']) {
             $page['sourceOrder'] = null;
             $page['documentKind'] = null; $page['links'] = null;
@@ -68,7 +84,8 @@ function renderInventoryOperations(): void
             }
             $page['products'] = permissionHas('inventario.products')?$db->query("SELECT id, name,tracking_mode FROM inventory_products p WHERE product_type='goods' AND (".inventoryConcreteCondition('p').(!empty($existing['lines'])?' OR p.id IN ('.implode(',',array_map('intval',array_column($existing['lines'],'product_id'))).')':'').") ORDER BY name, id")->fetchAll():[];
             $page['trackingLots']=$db->query('SELECT id AS lot_id,product_id,name,expiration_date FROM inventory_lots ORDER BY name,id')->fetchAll();
-            $page['stock'] = permissionHas('inventario.stock')?$db->query('SELECT product_id, location_id, quantity FROM inventory_stock')->fetchAll():[];
+            // Only real warehouse balances: virtual locations (transit, losses) carry running totals.
+            $page['stock'] = permissionHas('inventario.stock')?$db->query("SELECT s.product_id, s.location_id, s.quantity FROM inventory_stock s JOIN inventory_locations l ON l.id = s.location_id WHERE l.location_type = 'internal'")->fetchAll():[];
         }
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page['available']) {
             $token = $_POST['csrf'] ?? null;
@@ -106,12 +123,27 @@ function renderInventoryOperations(): void
                 else {
                     try {
                         validateInventoryStockOperation($db, $id, inventoryId($_POST['version'] ?? null));
-                        $_SESSION['inventory_flash'] = 'Operación Hecha. Existencias actualizadas.';
+                        $_SESSION['inventory_flash'] = ($existing['intercompany_role'] ?? null) === 'out'
+                            ? 'Transferencia Hecha. La mercancía salió de esta empresa y entró en «' . ($page['intercompanyTargets'][(int) $existing['intercompany_company_id']] ?? 'la empresa de destino') . '».'
+                            : 'Operación Hecha. Existencias actualizadas.';
                         header('Location: operaciones.php?type=' . $type . '&id=' . $id, true, 303); exit;
                     } catch (InvalidArgumentException $exception) { $page['errors'][] = $exception->getMessage(); }
                 }
             } else {
-                [$data, $page['errors']] = validateInventoryOperation($_POST, $type, $page['storage'], $page['contacts'], $page['catalogs']['addresses']??[], $existing);
+                $intercompany = null; $intercompanyError = null;
+                $targetCompany = $type === 'internal' ? inventoryId($_POST['destination_company_id'] ?? null) : null;
+                if ($targetCompany && $targetCompany !== companyActiveId()) {
+                    try {
+                        $intercompany = intercompanyDestination(intercompanyConnection(), $targetCompany, $_POST['destination_location_id'] ?? null);
+                        $intercompany['transit'] = intercompanyTransitLocation($db, companyActiveId());
+                    } catch (InvalidArgumentException $exception) { $intercompanyError = $exception->getMessage(); }
+                }
+                [$data, $page['errors']] = validateInventoryOperation($_POST, $type, $page['storage'], $page['contacts'], $page['catalogs']['addresses']??[], $existing, $intercompany);
+                if ($intercompanyError !== null) {
+                    $page['errors'] = array_values(array_filter($page['errors'], static fn($error) => !str_starts_with($error, 'Selecciona una ubicación de destino')));
+                    $page['errors'][] = $intercompanyError;
+                    $data['intercompany_company_id'] = $targetCompany; $data['intercompany_location_id'] = inventoryId($_POST['destination_location_id'] ?? null);
+                }
                 if (!empty($existing['return_of_id'])) {
                     $data['source_location_id'] = (int)$existing['source_location_id']; $data['destination_location_id'] = (int)$existing['destination_location_id'];
                     $data['source_warehouse_id'] = inventoryId($existing['source_warehouse_id']); $data['destination_warehouse_id'] = inventoryId($existing['destination_warehouse_id']);
@@ -122,6 +154,10 @@ function renderInventoryOperations(): void
                 }
                 [$lines, $lineErrors] = validateInventoryOperationLines($_POST['lines'] ?? [], $page['products']);
                 $page['errors'] = array_merge($page['errors'], $lineErrors);
+                if ($intercompany && ! $page['errors']) {
+                    [, $mappingErrors] = intercompanyMapProducts(intercompanyConnection(), $intercompany['company'], array_column($lines, 'product_id'));
+                    $page['errors'] = array_merge($page['errors'], $mappingErrors);
+                }
                 $page['record'] = $data + ['lines' => $lines] + $page['record'];
                 if (! $page['errors']) {
                     try {

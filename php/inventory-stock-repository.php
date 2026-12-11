@@ -40,86 +40,107 @@ function validateInventoryOperationLines(mixed $input, array $products): array
     return [$lines, $errors];
 }
 
+/** Location types an operation must use: [source, destination]. */
+function inventoryExpectedLocationTypes(array $operation): array
+{
+    $type = $operation['operation_type'];
+    if (!empty($operation['return_of_id'])) return [$type === 'delivery' ? 'customer' : 'internal', $type === 'receipt' ? 'supplier' : 'internal'];
+    // Transfers between companies pass through each company's virtual transit location.
+    if (($operation['intercompany_role'] ?? null) === 'out') return ['internal', 'inventory'];
+    if (($operation['intercompany_role'] ?? null) === 'in') return ['inventory', 'internal'];
+    return [$type === 'receipt' ? 'supplier' : 'internal', $type === 'delivery' ? 'customer' : 'internal'];
+}
+
 function validateInventoryStockOperation(PDO $db, int $id, ?int $version): void
 {
     $query = $db->prepare('SELECT * FROM inventory_operations WHERE id = ?'); $query->execute([$id]); $before = $query->fetch();
     if (!$before) throw new InvalidArgumentException('La operación no existe.');
+    if (($before['intercompany_role'] ?? null) === 'out') { require_once __DIR__.'/inventory-intercompany.php'; intercompanyValidateTransfer($db, $id, $version); return; }
     workflowBegin($db);
-    try {
-        workflowLockOrder($db, $before);
-        $query = $db->prepare('SELECT * FROM inventory_operations WHERE id = ? FOR UPDATE');
-        $query->execute([$id]); $operation = $query->fetch();
-        if (! $operation || (int) $operation['version'] !== $version) { throw new InvalidArgumentException('La operación cambió. Recarga antes de validar.'); }
-        if ($operation['status'] === 'done') { throw new InvalidArgumentException('La operación ya está realizada.'); }
-        if ($operation['status'] !== 'ready') { throw new InvalidArgumentException('Confirma la operación y comprueba su disponibilidad hasta que esté Listo antes de validar.'); }
-        $type = $operation['operation_type'];
-        $storage = loadStorageRelations($db);
-        $source = inventoryId($operation['source_location_id']);
-        $destination = inventoryId($operation['destination_location_id']);
-        if (($type === 'receipt' && ! $source) || ($type === 'delivery' && ! $destination)) {
-            $partner = $db->prepare('SELECT partner_location_id FROM contacts WHERE id = ?'); $partner->execute([$operation['contact_id']]);
-            $external = storagePartnerLocation($storage, $type === 'receipt' ? 'supplier' : 'customer', (int) $partner->fetchColumn() ?: null);
-            if ($type === 'receipt') { $source = $external ? (int) $external['id'] : null; }
-            else { $destination = $external ? (int) $external['id'] : null; }
-            $db->prepare('UPDATE inventory_operations SET source_location_id = ?, destination_location_id = ? WHERE id = ?')->execute([$source, $destination, $id]);
+    try { inventoryApplyStockOperation($db, $id, $version); $db->commit(); }
+    catch (Throwable $exception) { $db->rollBack(); throw $exception; }
+}
+
+/**
+ * Move the stock of a ready operation and mark it done. The caller owns the transaction.
+ * Returns the operation and its lines, with their lot or serial allocation.
+ */
+function inventoryApplyStockOperation(PDO $db, int $id, ?int $version): array
+{
+    $query = $db->prepare('SELECT * FROM inventory_operations WHERE id = ?'); $query->execute([$id]); $before = $query->fetch();
+    if (!$before) throw new InvalidArgumentException('La operación no existe.');
+    workflowLockOrder($db, $before);
+    $query = $db->prepare('SELECT * FROM inventory_operations WHERE id = ? FOR UPDATE');
+    $query->execute([$id]); $operation = $query->fetch();
+    if (! $operation || (int) $operation['version'] !== $version) { throw new InvalidArgumentException('La operación cambió. Recarga antes de validar.'); }
+    if ($operation['status'] === 'done') { throw new InvalidArgumentException('La operación ya está realizada.'); }
+    if ($operation['status'] !== 'ready') { throw new InvalidArgumentException('Confirma la operación y comprueba su disponibilidad hasta que esté Listo antes de validar.'); }
+    $type = $operation['operation_type'];
+    $storage = loadStorageRelations($db);
+    $source = inventoryId($operation['source_location_id']);
+    $destination = inventoryId($operation['destination_location_id']);
+    if (($type === 'receipt' && ! $source) || ($type === 'delivery' && ! $destination)) {
+        $partner = $db->prepare('SELECT partner_location_id FROM contacts WHERE id = ?'); $partner->execute([$operation['contact_id']]);
+        $external = storagePartnerLocation($storage, $type === 'receipt' ? 'supplier' : 'customer', (int) $partner->fetchColumn() ?: null);
+        if ($type === 'receipt') { $source = $external ? (int) $external['id'] : null; }
+        else { $destination = $external ? (int) $external['id'] : null; }
+        $db->prepare('UPDATE inventory_operations SET source_location_id = ?, destination_location_id = ? WHERE id = ?')->execute([$source, $destination, $id]);
+    }
+    $sourceType = storageRecord($storage['locations'], $source)['location_type'] ?? null;
+    $destinationType = storageRecord($storage['locations'], $destination)['location_type'] ?? null;
+    [$expectedSource, $expectedDestination] = inventoryExpectedLocationTypes($operation);
+    if (! $source || ! $destination || $source === $destination || $sourceType !== $expectedSource || $destinationType !== $expectedDestination) {
+        throw new InvalidArgumentException('Guarda ubicaciones válidas antes de validar.');
+    }
+    $lines = loadInventoryOperationLines($db, $id);
+    $operation['source_location_id']=$source;$operation['destination_location_id']=$destination;
+    $lines = validateLinkedOperationLines($db, $operation, $lines);
+    inventoryRequireConcreteProducts($db,$lines,$operation);
+    $lines = trackingCheckOperation($db,$operation,$lines,false); $deltas = []; $moves = [];
+    foreach ($lines as $line) {
+        if (bccomp($line['quantity'], '0', 2) <= 0) { continue; }
+        foreach (['source' => $source, 'destination' => $destination] as $side => $location) {
+            if (! $location) { continue; }
+            $change = $side === 'source' ? bcsub('0', $line['quantity'], 2) : $line['quantity'];
+            $key = $line['product_id'] . ':' . $location;
+            $deltas[$key] ??= ['product_id' => (int) $line['product_id'], 'location_id' => $location, 'quantity' => '0.00'];
+            $deltas[$key]['quantity'] = bcadd($deltas[$key]['quantity'], $change, 2);
+            $moves[] = ['operation_id' => $id, 'line_id' => $line['id'], 'product_id' => $line['product_id'], 'location_id' => $location, 'quantity' => $change];
         }
-        $sourceType = storageRecord($storage['locations'], $source)['location_type'] ?? null;
-        $destinationType = storageRecord($storage['locations'], $destination)['location_type'] ?? null;
-        if (! $source || ! $destination || $source === $destination
-            || $sourceType !== (!empty($operation['return_of_id']) ? ($type === 'delivery' ? 'customer' : 'internal') : ($type === 'receipt' ? 'supplier' : 'internal'))
-            || $destinationType !== (!empty($operation['return_of_id']) ? ($type === 'receipt' ? 'supplier' : 'internal') : ($type === 'delivery' ? 'customer' : 'internal'))) {
-            throw new InvalidArgumentException('Guarda ubicaciones válidas antes de validar.');
+    }
+    if (! $moves) { throw new InvalidArgumentException('Agrega al menos un producto con cantidad mayor que cero antes de validar.'); }
+    // All operations lock balances in the same order, including duplicate product lines.
+    uasort($deltas, static fn ($a, $b) => [$a['product_id'], $a['location_id']] <=> [$b['product_id'], $b['location_id']]);
+    foreach ($deltas as $delta) {
+        $db->prepare('INSERT INTO inventory_stock (product_id, location_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE product_id = VALUES(product_id)')->execute([$delta['product_id'], $delta['location_id']]);
+        $balance = $db->prepare('SELECT quantity FROM inventory_stock WHERE product_id = ? AND location_id = ? FOR UPDATE');
+        $balance->execute([$delta['product_id'], $delta['location_id']]);
+        $next = bcadd((string) $balance->fetchColumn(), $delta['quantity'], 2);
+        $locationType = storageRecord($storage['locations'], $delta['location_id'])['location_type'];
+        if ($locationType === 'internal' && ! inventoryIsConsumable($db, $delta['product_id']) && bccomp($next, inventoryReserved($db, $delta['product_id'], $delta['location_id'], $id), 2) < 0) { throw new InvalidArgumentException('No hay cantidad suficiente a la mano en la ubicación de origen para uno de los productos.'); }
+        if (bccomp($next, '999999999999999.99', 2) > 0 || bccomp($next, '-999999999999999.99', 2) < 0) { throw new InvalidArgumentException('La cantidad supera el máximo admitido.'); }
+        $db->prepare('UPDATE inventory_stock SET quantity = ? WHERE product_id = ? AND location_id = ?')->execute([$next, $delta['product_id'], $delta['location_id']]);
+    }
+    $insert = $db->prepare('INSERT INTO inventory_stock_moves (operation_id, line_id, product_id, location_id, quantity) VALUES (:operation_id, :line_id, :product_id, :location_id, :quantity)');
+    foreach ($moves as $move) { $insert->execute($move); }
+    trackingApplyOperation($db,$operation,$lines);
+    if ($type==='receipt' && empty($operation['return_of_id'])) {
+        $costs=[];
+        foreach($lines as $line) if($line['purchase_line_id'] && bccomp($line['quantity'],'0',2)>0) {
+            $price=$db->prepare('SELECT l.unit_price/l.uom_factor AS unit_price,o.currency_code,o.currency_primary_code AS primary_code,o.currency_alternate_code AS alternate_code,o.exchange_rate FROM purchase_order_lines l JOIN purchase_orders o ON o.id=l.order_id WHERE l.id=?');$price->execute([$line['purchase_line_id']]);$purchasePrice=$price->fetch();$productCurrency=$db->prepare('SELECT currency_code FROM inventory_products WHERE id=?');$productCurrency->execute([$line['product_id']]);$price=accountingConvert($purchasePrice['unit_price'],$purchasePrice['currency_code'],(string)$productCurrency->fetchColumn(),$purchasePrice);
+            $product=(int)$line['product_id'];$costs[$product]??=['quantity'=>'0.00','amount'=>'0.00'];
+            $costs[$product]['quantity']=bcadd($costs[$product]['quantity'],$line['quantity'],2);$costs[$product]['amount']=bcadd($costs[$product]['amount'],bcmul($line['quantity'],$price,5),5);
         }
-        $lines = loadInventoryOperationLines($db, $id);
-        $operation['source_location_id']=$source;$operation['destination_location_id']=$destination;
-        $lines = validateLinkedOperationLines($db, $operation, $lines);
-        inventoryRequireConcreteProducts($db,$lines,$operation);
-        $lines = trackingCheckOperation($db,$operation,$lines,false); $deltas = []; $moves = [];
-        foreach ($lines as $line) {
-            if (bccomp($line['quantity'], '0', 2) <= 0) { continue; }
-            foreach (['source' => $source, 'destination' => $destination] as $side => $location) {
-                if (! $location) { continue; }
-                $change = $side === 'source' ? bcsub('0', $line['quantity'], 2) : $line['quantity'];
-                $key = $line['product_id'] . ':' . $location;
-                $deltas[$key] ??= ['product_id' => (int) $line['product_id'], 'location_id' => $location, 'quantity' => '0.00'];
-                $deltas[$key]['quantity'] = bcadd($deltas[$key]['quantity'], $change, 2);
-                $moves[] = ['operation_id' => $id, 'line_id' => $line['id'], 'product_id' => $line['product_id'], 'location_id' => $location, 'quantity' => $change];
-            }
-        }
-        if (! $moves) { throw new InvalidArgumentException('Agrega al menos un producto con cantidad mayor que cero antes de validar.'); }
-        // All operations lock balances in the same order, including duplicate product lines.
-        uasort($deltas, static fn ($a, $b) => [$a['product_id'], $a['location_id']] <=> [$b['product_id'], $b['location_id']]);
-        foreach ($deltas as $delta) {
-            $db->prepare('INSERT INTO inventory_stock (product_id, location_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE product_id = VALUES(product_id)')->execute([$delta['product_id'], $delta['location_id']]);
-            $balance = $db->prepare('SELECT quantity FROM inventory_stock WHERE product_id = ? AND location_id = ? FOR UPDATE');
-            $balance->execute([$delta['product_id'], $delta['location_id']]);
-            $next = bcadd((string) $balance->fetchColumn(), $delta['quantity'], 2);
-            $locationType = storageRecord($storage['locations'], $delta['location_id'])['location_type'];
-            if ($locationType === 'internal' && ! inventoryIsConsumable($db, $delta['product_id']) && bccomp($next, inventoryReserved($db, $delta['product_id'], $delta['location_id'], $id), 2) < 0) { throw new InvalidArgumentException('No hay cantidad suficiente a la mano en la ubicación de origen para uno de los productos.'); }
-            if (bccomp($next, '999999999999999.99', 2) > 0 || bccomp($next, '-999999999999999.99', 2) < 0) { throw new InvalidArgumentException('La cantidad supera el máximo admitido.'); }
-            $db->prepare('UPDATE inventory_stock SET quantity = ? WHERE product_id = ? AND location_id = ?')->execute([$next, $delta['product_id'], $delta['location_id']]);
-        }
-        $insert = $db->prepare('INSERT INTO inventory_stock_moves (operation_id, line_id, product_id, location_id, quantity) VALUES (:operation_id, :line_id, :product_id, :location_id, :quantity)');
-        foreach ($moves as $move) { $insert->execute($move); }
-        trackingApplyOperation($db,$operation,$lines);
-        if ($type==='receipt' && empty($operation['return_of_id'])) {
-            $costs=[];
-            foreach($lines as $line) if($line['purchase_line_id'] && bccomp($line['quantity'],'0',2)>0) {
-                $price=$db->prepare('SELECT l.unit_price/l.uom_factor AS unit_price,o.currency_code,o.currency_primary_code AS primary_code,o.currency_alternate_code AS alternate_code,o.exchange_rate FROM purchase_order_lines l JOIN purchase_orders o ON o.id=l.order_id WHERE l.id=?');$price->execute([$line['purchase_line_id']]);$purchasePrice=$price->fetch();$productCurrency=$db->prepare('SELECT currency_code FROM inventory_products WHERE id=?');$productCurrency->execute([$line['product_id']]);$price=accountingConvert($purchasePrice['unit_price'],$purchasePrice['currency_code'],(string)$productCurrency->fetchColumn(),$purchasePrice);
-                $product=(int)$line['product_id'];$costs[$product]??=['quantity'=>'0.00','amount'=>'0.00'];
-                $costs[$product]['quantity']=bcadd($costs[$product]['quantity'],$line['quantity'],2);$costs[$product]['amount']=bcadd($costs[$product]['amount'],bcmul($line['quantity'],$price,5),5);
-            }
-            ksort($costs);foreach($costs as $product=>$cost) $db->prepare('UPDATE inventory_products SET cost_price=? WHERE id=?')->execute([bcdiv(bcadd(bcdiv($cost['amount'],$cost['quantity'],5),'0.005',5),'1',2),$product]);
-        }
-        // Kits (Producción): delivering a dish consumes its ingredients from the same location.
-        if ($type === 'delivery' && empty($operation['return_of_id'])) { require_once __DIR__.'/production-kits.php'; productionApplyKits($db, $operation, $lines, $source); }
-        $db->prepare('DELETE FROM inventory_reservations WHERE operation_id=?')->execute([$id]);
-        $db->prepare("UPDATE inventory_operations SET status = 'done', version = version + 1 WHERE id = ?")->execute([$id]);
-        if (empty($operation['return_of_id']) && ($operation['quotation_id'] || $operation['purchase_order_id'])) {
-            createLinkedStockOperation($db, $operation['quotation_id'] ? 'sale' : 'purchase', (int)($operation['quotation_id'] ?? $operation['purchase_order_id']), $id, true);
-        }
-        $db->commit();
-    } catch (Throwable $exception) { $db->rollBack(); throw $exception; }
+        ksort($costs);foreach($costs as $product=>$cost) $db->prepare('UPDATE inventory_products SET cost_price=? WHERE id=?')->execute([bcdiv(bcadd(bcdiv($cost['amount'],$cost['quantity'],5),'0.005',5),'1',2),$product]);
+    }
+    // Kits (Producción): delivering a dish consumes its ingredients from the same location.
+    if ($type === 'delivery' && empty($operation['return_of_id'])) { require_once __DIR__.'/production-kits.php'; productionApplyKits($db, $operation, $lines, $source); }
+    $db->prepare('DELETE FROM inventory_reservations WHERE operation_id=?')->execute([$id]);
+    $db->prepare("UPDATE inventory_operations SET status = 'done', version = version + 1 WHERE id = ?")->execute([$id]);
+    if (empty($operation['return_of_id']) && ($operation['quotation_id'] || $operation['purchase_order_id'])) {
+        createLinkedStockOperation($db, $operation['quotation_id'] ? 'sale' : 'purchase', (int)($operation['quotation_id'] ?? $operation['purchase_order_id']), $id, true);
+    }
+    return [$operation, $lines];
 }
 
 /** Consumables may leave an internal balance below zero: availability is not controlled. */

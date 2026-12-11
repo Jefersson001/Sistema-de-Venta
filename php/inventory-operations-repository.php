@@ -14,7 +14,11 @@ function inventoryOperationTypes(): array
     ];
 }
 
-function validateInventoryOperation(array $input, string $type, array $storage, array $contacts, array $addresses=[], ?array $existing=null): array
+/**
+ * $intercompany, for an internal transfer to another company: ['company'=>id, 'location'=>id,
+ * 'warehouse'=>id, 'transit'=>this company's transit location]. The stock leaves through the transit.
+ */
+function validateInventoryOperation(array $input, string $type, array $storage, array $contacts, array $addresses=[], ?array $existing=null, ?array $intercompany=null): array
 {
     $errors = [];
     $date = is_string($input['scheduled_date'] ?? null) ? $input['scheduled_date'] : '';
@@ -39,7 +43,15 @@ function validateInventoryOperation(array $input, string $type, array $storage, 
         }
     }
     $partner = storageRecord($contacts, $contact);
+    if ($type === 'internal') {
+        $data['intercompany_role'] = $intercompany ? 'out' : null;
+        $data['intercompany_company_id'] = $intercompany['company'] ?? null;
+        $data['intercompany_location_id'] = $intercompany['location'] ?? null;
+    }
     foreach (['source', 'destination'] as $side) {
+        if ($side === 'destination' && $intercompany && $type === 'internal') {
+            $data['destination_warehouse_id'] = null; $data['destination_location_id'] = (int) $intercompany['transit']; continue;
+        }
         $required = $side === 'source' ? $type !== 'receipt' : $type !== 'delivery';
         $location = $required ? inventoryId($input[$side . '_location_id'] ?? null) : null;
         $locationRecord = storageRecord($storage['locations'], $location);

@@ -57,6 +57,7 @@ function startAuthTestServer(): array
         $productionLicenseMigration=require dirname(__DIR__).'/php/migrations/versioned/20261209125546_produccion_licencias_con_inventario.php';$productionLicenseMigration($db);
         $productionStageTwoMigration=require dirname(__DIR__).'/php/migrations/versioned/20261209131412_produccion_etapa2_kits_merma_reservas.php';$productionStageTwoMigration($db);
         $singleSessionMigration=require dirname(__DIR__).'/php/migrations/versioned/20261210170050_sesion_unica_por_usuario.php';$singleSessionMigration($db);
+        $intercompanyMigration=require dirname(__DIR__).'/php/migrations/versioned/20261211121441_transferencias_entre_empresas.php';$intercompanyMigration($db);
         // Las pruebas entran con el mismo usuario desde varios navegadores simulados. Los usuarios
         // de prueba no usan la sesión única salvo que la conexión fije @nexo_test_single_session=1.
         $db->exec('CREATE TRIGGER auth_users_test_sessions BEFORE INSERT ON auth_users FOR EACH ROW BEGIN IF @nexo_test_single_session IS NULL THEN SET NEW.single_session=0; END IF; END');

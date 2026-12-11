@@ -20,9 +20,7 @@ function transitionInventoryOperation(PDO $db,int $id,?int $version,string $acti
             if($o['status']!=='waiting')throw new InvalidArgumentException('Solo puedes comprobar una operación en espera.');
             $storage=loadStorageRelations($db);$source=storageRecord($storage['locations'],inventoryId($o['source_location_id']));$dest=storageRecord($storage['locations'],inventoryId($o['destination_location_id']));
             if(!$source||!$dest)throw new InvalidArgumentException('Selecciona ubicaciones válidas antes de continuar.');
-            $return=!empty($o['return_of_id']);$type=$o['operation_type'];
-            $sourceType=$return?($type==='delivery'?'customer':'internal'):($type==='receipt'?'supplier':'internal');
-            $destinationType=$return?($type==='receipt'?'supplier':'internal'):($type==='delivery'?'customer':'internal');
+            [$sourceType,$destinationType]=inventoryExpectedLocationTypes($o);
             if($source['location_type']!==$sourceType || $dest['location_type']!==$destinationType)throw new InvalidArgumentException('Guarda ubicaciones válidas para el tipo de operación.');
             validateLinkedOperationLines($db,$o,$lines);
             trackingCheckOperation($db,$o,$lines,true);
