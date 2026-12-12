@@ -85,8 +85,12 @@ function navigationSearchEntries(): array
     foreach(navigationSearchCatalog() as $entry){
         $url=authBasePath().'/modules/'.$entry['module'].'/'.$entry['route'];
         if(!permissionUrlAllowed($url))continue;
+        // The sale screen redirects users who cannot sell from it (no create permission or no linked salesperson).
+        if($entry['module']==='venta_directa'&&$entry['route']==='index.php'&&(!permissionHas('venta_directa.sales','create')||!permissionContact()))continue;
+        // The module breadcrumb omits a first segment equal to the module name, so the search path does too.
+        $segments=$entry['segments'];if(($segments[0]??null)===$modules[$entry['module']])array_shift($segments);
         $result[]=['title'=>$entry['segments'][count($entry['segments'])-1],
-            'path'=>implode(' / ',[$modules[$entry['module']],...$entry['segments']]),
+            'path'=>implode(' / ',[$modules[$entry['module']],...$segments]),
             'module'=>$entry['module'],'url'=>$url,'keywords'=>$entry['keywords']];
     }
     return $result;

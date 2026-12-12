@@ -29,7 +29,7 @@ try{
     $q=$db->prepare('SELECT quantity FROM inventory_stock WHERE product_id=? AND location_id=?');$q->execute([$product,$location]);dpCheck(bccomp($q->fetchColumn(),'3',2)===0,'Stock not received.');
     $invoice=$db->query('SELECT * FROM accounting_invoices WHERE id='.(int)$row['invoice_id'])->fetch();
     dpCheck($invoice['status']==='posted'&&$invoice['payment_state']==='not_paid'&&bccomp($invoice['total_amount'],'22.50',2)===0,'Supplier invoice incorrect.');
-    dpCheck($invoice['due_date']===(new DateTimeImmutable(date('Y-m-d')))->modify('+15 days')->format('Y-m-d'),'Credit due date incorrect.');
+    dpCheck($invoice['due_date']===(new DateTimeImmutable($invoice['invoice_date']))->modify('+15 days')->format('Y-m-d'),'Credit due date incorrect.');
     $retry=authTestRequest($server,$path,$cookie,$post);dpCheck($retry[0]===303&&$retry[2]===$result[2],'Retry duplicated checkout.');
     dpCheck(authTestRequest($server,$path,$cookie,array_replace($post,['currency_code'=>'VES']))[0]===409,'Changed payload reused key.');
     $before=(int)$db->query('SELECT COUNT(*) FROM purchase_orders')->fetchColumn();

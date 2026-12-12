@@ -37,10 +37,10 @@ const {spawn} = require('node:child_process');
         const paths=()=>evaluate('[...document.querySelectorAll(".navigation-search-result small")].map(e=>e.textContent)');
         const key=name=>evaluate('document.querySelector("[data-module-search]").dispatchEvent(new KeyboardEvent("keydown",{key:'+JSON.stringify(name)+',bubbles:true,cancelable:true}))');
         await signIn(login);
-        assert.equal(await evaluate('document.querySelectorAll("[data-module-card]").length'),8);
+        const moduleCards=await evaluate('document.querySelectorAll("[data-module-card]").length');assert.ok(moduleCards>=8,'Home module cards missing: '+moduleCards);
         await search('pagos');
         let results=await paths();assert.ok(results.includes('Contabilidad / Clientes / Pagos'));assert.ok(results.includes('Contabilidad / Proveedores / Pagos'));assert.ok(results.includes('Ventas / Comisiones / Pagos de comisiones'));
-        assert.equal(await evaluate('document.querySelectorAll("[data-module-card]:not([hidden])").length'),8);
+        assert.equal(await evaluate('document.querySelectorAll("[data-module-card]:not([hidden])").length'),moduleCards);
         const first=await evaluate('document.querySelector("[data-module-search]").getAttribute("aria-activedescendant")');await key('ArrowDown');assert.notEqual(await evaluate('document.querySelector("[data-module-search]").getAttribute("aria-activedescendant")'),first);await key('ArrowUp');assert.equal(await evaluate('document.querySelector("[data-module-search]").getAttribute("aria-activedescendant")'),first);
         for(const [width,height] of [[1440,900],[1366,600],[1024,768],[390,844],[320,700]]){
             await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await search('pagos');

@@ -150,3 +150,4 @@ html[data-konta-theme=dark] .konta-module-card:hover{border-color:#3a4a63;}
     :is(.konta-home,.module-workspace) .company-selector-copy strong{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2;}
 }
 :is(.konta-home,.module-workspace) .company-selector:not([open])>form{display:none;}
+@media(max-width:400px){.konta-topbar{grid-template-columns:auto minmax(0,1fr) 32px 42px;}.konta-topbar>.konta-company{min-width:0;}.konta-brand-copy small{display:none;}}

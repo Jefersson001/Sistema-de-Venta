@@ -13,7 +13,7 @@ try{
     $db=$s['db'];$password=bin2hex(random_bytes(12));$login='navigation.'.bin2hex(random_bytes(4));$setup=prepareFirstAdministrator($db);
     createFirstAdministrator($db,['name'=>'Navigation QA','login'=>$login,'password'=>$password,'password_confirmation'=>$password],hash('sha256',$setup));
     $cookie=tempnam(sys_get_temp_dir(),'navigation-admin-');$cookies[]=$cookie;[, $html]=authTestRequest($s,'/login.php',$cookie);authTestRequest($s,'/login.php',$cookie,['csrf'=>authTestToken($html),'login'=>$login,'password'=>$password]);
-    [$code,$html]=authTestRequest($s,'/index.php',$cookie);$entries=navigationData($html);navigationCheck($code===200&&count($entries)===count(navigationSearchCatalog()),'Administrator search catalog incomplete.');
+    [$code,$html]=authTestRequest($s,'/index.php',$cookie);$entries=navigationData($html);navigationCheck($code===200&&count($entries)===count(navigationSearchCatalog())-1&&!in_array('/project/modules/venta_directa/index.php',array_column($entries,'url'),true),'Administrator search catalog incomplete (only the sale screen is hidden without a linked salesperson).');
     $supplier=array_values(array_filter($entries,static fn($e)=>$e['path']==='Contabilidad / Proveedores / Pagos'));navigationCheck(count($supplier)===1&&str_ends_with($supplier[0]['url'],'/modules/contabilidad/pagos.php?type=supplier'),'Supplier payment breadcrumb incorrect.');
     navigationCheck(count(array_unique(array_column($entries,'url')))===count($entries),'Duplicate destinations.');
     foreach($entries as $entry){
@@ -22,6 +22,8 @@ try{
         $document=new DOMDocument();$previous=libxml_use_internal_errors(true);$document->loadHTML($body);libxml_clear_errors();libxml_use_internal_errors($previous);
         $xpath=new DOMXPath($document);$crumbs=$xpath->query('//nav[contains(concat(" ",normalize-space(@class)," ")," module-breadcrumb ")]//li');
         $labels=[];foreach($crumbs as $crumb)$labels[]=trim($crumb->textContent);
+        // Direct purchase and sale screens use their own full-screen layout without a module breadcrumb.
+        if(in_array($entry['module'],['compra_directa','venta_directa'],true))continue;
         navigationCheck(implode(' / ',array_slice($labels,1))===$entry['path'],'Module breadcrumb disagrees with search: '.$entry['path']);
     }
     echo 'PASS: '.count($entries)." real destinations and hierarchical breadcrumbs.\n";
