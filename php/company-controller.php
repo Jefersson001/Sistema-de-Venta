@@ -70,7 +70,7 @@ function switchCompanies(): void
     $next=authSafeNext($_POST['next']??null);$path=parse_url($next,PHP_URL_PATH);
     if(str_contains($path??'','/modules/')){
         $filename=basename($path);
-        if(!in_array($filename,['index.php','configuracion.php','comisiones.php','pagos-comisiones.php','informes.php','ingresos-egresos.php','pagos.php','tesoreria.php'],true))$next=authBasePath().'/index.php';
+        if(!in_array($filename,['index.php','configuracion.php','comisiones.php','pagos-comisiones.php','informes.php','reportes.php','ingresos-egresos.php','pagos.php','tesoreria.php'],true))$next=authBasePath().'/index.php';
         else {parse_str(parse_url($next,PHP_URL_QUERY)??'',$query);$query=array_intersect_key($query,array_flip(['type','kind','view','section']));$next=$path.($query?'?'.http_build_query($query):'');}
     }
     header('Location: '.$next,true,303);

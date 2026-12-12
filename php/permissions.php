@@ -103,6 +103,7 @@ function permissionRoute(string $path,array $query): ?string
         if($resource=permissionTreasuryResource($id))return $resource;
     }
     if($file==='configuracion.php')return $module==='dashboard'?null:$module.'.configuration';
+    if($file==='reportes.php')return permissionReportResource($module,$query);
     return match($module.'/'.$file){
         'ajustes/licencias.php'=>'ajustes.company',
         'ajustes/correo.php'=>'ajustes.mail',
@@ -143,6 +144,12 @@ function permissionRoute(string $path,array $query): ?string
         'ajustes/grupos.php'=>'ajustes.groups','ajustes/usuarios.php'=>'ajustes.users',
         'dashboard/ingresos-egresos.php'=>'dashboard.cash_flow',default=>null,
     };
+}
+/** Permiso de la pestaña Reportes: el del reporte pedido o el primero que el grupo puede consultar. */
+function permissionReportResource(string $module,array $query): ?string
+{
+    require_once __DIR__.'/reports.php';
+    return reportRouteResource($module,$query);
 }
 function permissionAction(string $resource,mixed $action,?int $id): ?string
 {
@@ -191,7 +198,7 @@ function permissionModuleUrl(string $module): ?string
         'compras'=>['index.php','configuracion.php'],
         'produccion'=>['index.php','listas.php'],
         'compra_directa'=>permissionHas('compra_directa.purchases','create')?['index.php','index.php?view=history']:['index.php?view=history'],
-        'inventario'=>['index.php','lotes.php','operaciones.php?type=delivery','operaciones.php?type=receipt','operaciones.php?type=internal','ajustes.php','informes.php?view=stock','informes.php?view=movements','configuracion.php'],
+        'inventario'=>['index.php','lotes.php','operaciones.php?type=delivery','operaciones.php?type=receipt','operaciones.php?type=internal','ajustes.php','reportes.php','informes.php?view=stock','informes.php?view=movements','configuracion.php'],
         'contabilidad'=>['index.php?type=customer','index.php?type=supplier','pagos.php?type=customer','pagos.php?type=supplier','tesoreria.php?kind=income','tesoreria.php?kind=expense','tesoreria.php?kind=transfer','tesoreria.php?kind=opening','ingresos-egresos.php','configuracion.php'],
         'ajustes'=>['index.php','empresa.php','grupos.php','usuarios.php'],default=>[]};
     foreach($routes as $route){$url=authBasePath().'/modules/'.$module.'/'.$route;if(permissionUrlAllowed($url))return $url;}

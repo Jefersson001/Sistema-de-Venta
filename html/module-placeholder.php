@@ -49,7 +49,7 @@
                         <details class="module-menu"><summary class="module-navigation-link <?= in_array($modulePageData['area']??'',['cash_flow','outstanding'],true) ? 'module-navigation-active' : '' ?>">Informes <span aria-hidden="true">▾</span></summary><div class="module-menu-options"><a href="ingresos-egresos.php" <?= ($modulePageData['area'] ?? '') === 'cash_flow' ? 'aria-current="page"' : '' ?>>Ingresos y egresos</a><a href="cuentas-pendientes.php" <?= ($modulePageData['area']??'')==='outstanding'?'aria-current="page"':'' ?>>Cuentas por cobrar y por pagar</a></div></details>
                         <details class="module-menu"><summary class="module-navigation-link <?= ($modulePageData['area']??'')==='treasury'?'module-navigation-active':'' ?>">Tesorería <span aria-hidden="true">▾</span></summary><div class="module-menu-options"><a href="tesoreria.php">Movimientos de dinero</a><a href="tesoreria.php?kind=transfer">Transferencias internas</a><a href="tesoreria.php?kind=opening">Saldos iniciales</a><a href="tesoreria.php?kind=income">Otros ingresos</a><a href="tesoreria.php?kind=expense">Otros egresos</a></div></details>
                     <?php elseif ($moduleKey === 'inventario'): ?>
-                        <?php $isProductArea=!$isConfiguration&&!in_array($modulePageData['area']??'',['operations','reports','lots','adjustments','uoms'],true); ?>
+                        <?php $isProductArea=!$isConfiguration&&!in_array($modulePageData['area']??'',['operations','reports','module_reports','lots','adjustments','uoms'],true); ?>
                         <details class="module-menu"><summary class="module-navigation-link <?= ($isProductArea||($modulePageData['area']??'')==='lots')?'module-navigation-active':'' ?>">Productos <span aria-hidden="true">▾</span></summary><div class="module-menu-options"><a href="index.php" <?= $isProductArea&&!in_array($modulePageData['area']??'',['variants','variant_form','labels'],true)?'aria-current="page"':'' ?>>Productos</a><a href="lotes.php" <?= ($modulePageData['area']??'')==='lots'?'aria-current="page"':'' ?>>Lotes y números de serie</a><a href="variantes.php" <?= in_array($modulePageData['area']??'',['variants','variant_form'],true)?'aria-current="page"':'' ?>>Variantes del producto</a></div></details>
                     <?php else: ?>
                         <?php $isOverview = ! $isConfiguration && ! in_array($modulePageData['area'] ?? '', ['operations', 'reports'], true); ?>
@@ -60,12 +60,14 @@
                             <?php foreach (['delivery' => 'Entregas', 'receipt' => 'Recepciones', 'internal' => 'Interno'] as $operationType => $operationLabel): ?><a href="operaciones.php?type=<?= $operationType ?>" <?= ($modulePageData['area'] ?? '') === 'operations' && ($modulePageData['type'] ?? '') === $operationType ? 'aria-current="page"' : '' ?>><?= $operationLabel ?></a><?php endforeach; ?>
                             <?php if (permissionHas('inventario.adjustments')): ?><a href="ajustes.php" <?= ($modulePageData['area'] ?? '') === 'adjustments' ? 'aria-current="page"' : '' ?>>Ajustes de inventario</a><?php endif; ?>
                         </div></details>
-                        <details class="module-menu"><summary class="module-navigation-link <?= ($modulePageData['area'] ?? '') === 'reports' ? 'module-navigation-active' : '' ?>">Informes <span aria-hidden="true">▾</span></summary><div class="module-menu-options"><a href="informes.php?view=movements">Historial de movimientos</a><a href="informes.php?view=stock">Existencias por ubicación</a></div></details>
+                        <?php $isReportArea=in_array($modulePageData['area']??'',['reports','module_reports'],true); ?><a class="module-navigation-link <?= $isReportArea ? 'module-navigation-active' : '' ?>" href="reportes.php" <?= ($modulePageData['area']??'')==='module_reports' ? 'aria-current="page"' : '' ?>>Reportes</a>
                     <?php endif; ?>
                     <?php if (!in_array($moduleKey,['dashboard','ajustes','produccion'],true)): ?><?php $isConfigurationArea=$isConfiguration||($modulePageData['area']??'')==='uoms'; ?><a class="module-navigation-link <?= $isConfigurationArea ? 'module-navigation-active' : '' ?>" href="configuracion.php" <?= $isConfigurationArea ? 'aria-current="page"' : '' ?>><span aria-hidden="true">⚙</span> Configuración</a><?php endif; ?>
                 </nav><?php endif; ?>
                 <?php if (empty($modulePageData['salesWizard'])) require __DIR__.'/partials/module-context.php'; ?>
-                <?php if ($moduleKey === 'restaurante' && $modulePageData !== null): ?>
+                <?php if (($modulePageData['area'] ?? '') === 'module_reports'): ?>
+                    <?php require __DIR__.'/reports/page.php'; ?>
+                <?php elseif ($moduleKey === 'restaurante' && $modulePageData !== null): ?>
                     <?php require __DIR__.'/restaurant/page.php'; ?>
                 <?php elseif ($moduleKey === 'ajustes' && $modulePageData !== null): ?>
                     <?php require __DIR__.'/settings/page.php'; ?>
