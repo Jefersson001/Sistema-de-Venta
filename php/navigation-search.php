@@ -44,11 +44,17 @@ function navigationSearchCatalog(): array
         $add('contabilidad',[$label,'Facturas'],'index.php?type='.$type,'notas crédito');
         $add('contabilidad',[$label,'Pagos'],'pagos.php?type='.$type,$type==='customer'?'cobros cobrar':'pagar egresos');
     }
-    $add('contabilidad',['Informes','Ingresos y egresos'],'ingresos-egresos.php','saldos cajas bancos movimientos');
-    $add('contabilidad',['Informes','Cuentas por cobrar y por pagar'],'cuentas-pendientes.php','pendientes vencidos facturas');
+    $add('contabilidad',['Reportes','Ingresos y egresos'],'ingresos-egresos.php','saldos cajas bancos movimientos informes');
+    $add('contabilidad',['Reportes','Cuentas por cobrar y por pagar'],'cuentas-pendientes.php','pendientes vencidos facturas informes');
+    $add('contabilidad',['Reportes','Libros y listados'],'reportes.php','informes reportes libro ventas compras iva fiscal seniat');
+    foreach(['sales_book'=>['Libro de ventas','fiscal iva débito seniat facturas'],'purchase_book'=>['Libro de compras','fiscal iva crédito seniat proveedores'],'vat_summary'=>['Resumen de IVA','débito crédito fiscal declaración'],
+        'receivables'=>['Cuentas por cobrar por antigüedad','vencidas antigüedad clientes'],'payables'=>['Cuentas por pagar por antigüedad','vencidas antigüedad proveedores'],
+        'customer_statement'=>['Estado de cuenta de cliente','saldo movimientos cliente'],'supplier_statement'=>['Estado de cuenta de proveedor','saldo movimientos proveedor'],
+        'cash_book'=>['Libro de caja y bancos','caja banco saldo movimientos'],'payment_methods'=>['Cobros y pagos por medio de pago','efectivo transferencia pago móvil zelle'],
+        'concepts'=>['Ingresos y egresos por concepto','gastos conceptos']] as $report=>[$label,$keywords])$add('contabilidad',['Reportes',$label],'reportes.php?report='.$report,$keywords);
     foreach(['income'=>'Otros ingresos','expense'=>'Otros egresos','transfer'=>'Transferencias internas','opening'=>'Saldos iniciales'] as $kind=>$label)$add('contabilidad',['Tesorería',$label],'tesoreria.php?kind='.$kind);
-    foreach(['currencies'=>'Monedas','currency_settings'=>'Moneda principal y alterna','accounts'=>'Cajas y bancos','methods'=>'Medios de pago','concepts'=>'Conceptos de ingresos y egresos','payment_terms'=>'Términos de pago'] as $section=>$label){
-        $keywords=match($section){'currencies','currency_settings'=>'tasa tasas cambio BCV dólar bolívar divisas','methods'=>'métodos pagos','payment_terms'=>'plazos pagos',default=>''};
+    foreach(['currencies'=>'Monedas','currency_settings'=>'Moneda principal y alterna','accounts'=>'Cajas y bancos','methods'=>'Medios de pago','concepts'=>'Conceptos de ingresos y egresos','payment_terms'=>'Términos de pago','fiscal'=>'Numeración fiscal'] as $section=>$label){
+        $keywords=match($section){'fiscal'=>'número de control serie talonario imprenta factura','currencies','currency_settings'=>'tasa tasas cambio BCV dólar bolívar divisas','methods'=>'métodos pagos','payment_terms'=>'plazos pagos',default=>''};
         $add('contabilidad',['Configuración',$label],'configuracion.php?section='.$section,$keywords);
     }
     $add('produccion',['Órdenes de producción'],'index.php','fabricar fabricación manufactura elaborar');

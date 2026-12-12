@@ -14,7 +14,7 @@ require_once __DIR__.'/reports-xlsx.php';
  */
 const REPORT_LIMITS=['html'=>1000,'pdf'=>2500,'xlsx'=>100000];
 
-function reportModules(): array { return ['inventario'=>__DIR__.'/reports-inventory.php']; }
+function reportModules(): array { return ['inventario'=>__DIR__.'/reports-inventory.php','contabilidad'=>__DIR__.'/reports-accounting.php']; }
 function reportCatalog(string $module): array
 {
     $file=reportModules()[$module]??null;if(!$file)return [];
@@ -36,6 +36,11 @@ function reportRouteResource(string $module,array $query): ?string
     if(isset($catalog[$key]))return reportAllowed($catalog[$key])?$catalog[$key]['resource']:null;
     foreach($catalog as $report)if(reportAllowed($report))return $report['resource'];
     return reset($catalog)['resource'];
+}
+/** Ordena filas por varias columnas de texto (orden natural, sin distinguir mayúsculas). */
+function reportSort(array &$rows,array $keys): void
+{
+    usort($rows,static function($a,$b)use($keys){foreach($keys as $k){$c=strnatcasecmp((string)($a[$k]??''),(string)($b[$k]??''));if($c!==0)return $c;}return 0;});
 }
 function reportEscape(mixed $value): string { return htmlspecialchars((string)$value,ENT_QUOTES,'UTF-8'); }
 function reportToday(): string { return (new DateTimeImmutable('now',new DateTimeZone('America/Caracas')))->format('Y-m-d'); }
@@ -68,6 +73,7 @@ function reportOptions(PDO $db,array $report): array
         asort($list,SORT_NATURAL|SORT_FLAG_CASE);$options['location']=$list;
     }
     if(in_array('category',$types,true))$options['category']=reportCategoryLabels($db);
+    foreach($report['filters'] as $filter)if($filter['type']==='select')$options[$filter['name']]=($filter['source'])($db);
     if(in_array('product',$types,true)) {
         $options['product']=$db->query("SELECT id,name FROM inventory_products WHERE product_type='goods' ORDER BY name,id")->fetchAll(PDO::FETCH_KEY_PAIR);
     }
@@ -108,6 +114,7 @@ function reportFilterDefaults(array $filter): array
         'choice'=>[$filter['name']=>(string)($filter['default']??array_key_first($filter['options']))],
         'check'=>[$filter['name']=>!empty($filter['default'])?'1':''],
         'location'=>['location'=>''],'category'=>['category_id'=>''],'product'=>['product_id'=>''],
+        'select'=>[$filter['name']=>''],
         default=>[],
     };
 }
@@ -148,6 +155,13 @@ function reportReadFilters(array $report,array $input,array $options,bool $submi
             case 'choice':
                 if(!isset($filter['options'][$values[$filter['name']]]))$errors[]='Selecciona una opción válida en «'.$filter['label'].'».';
                 break;
+            case 'select':
+                $name=$filter['name'];$list=$options[$name]??[];
+                // «first»: la primera opción es el valor inicial (p. ej. la moneda principal).
+                if($values[$name]===''&&($filter['default']??'')==='first'&&$list)$values[$name]=(string)array_key_first($list);
+                if($values[$name]===''){if(!empty($filter['required']))$errors[]='Selecciona '.mb_strtolower($filter['label']).'.';}
+                elseif(!isset($list[$values[$name]]))$errors[]='Selecciona una opción válida en «'.$filter['label'].'».';
+                break;
         }
     }
     return [$values,$errors];
@@ -165,6 +179,7 @@ function reportFilterSummary(array $report,array $values,array $options): array
             case 'product':$lines[]=['Producto',$values['product_id']===''?'Todos':$options['product'][(int)$values['product_id']]];break;
             case 'days':$lines[]=[$filter['label']??'Días',$values[$filter['name']??'days']];break;
             case 'choice':$lines[]=[$filter['label'],$filter['options'][$values[$filter['name']]]];break;
+            case 'select':$lines[]=[$filter['label'],$values[$filter['name']]===''?($filter['all']??'Todos'):($options[$filter['name']][$values[$filter['name']]]??'')];break;
             case 'check':if($values[$filter['name']]==='1')$lines[]=[$filter['label'],'Sí'];break;
         }
     }

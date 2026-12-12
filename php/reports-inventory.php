@@ -70,10 +70,6 @@ function reportProductInfo(PDO $db,array $ids): array
     $q=$db->query('SELECT p.id,p.name AS product_name,p.barcode,p.category_id,p.cost_price,p.currency_code,COALESCE(u.name,\'Unidades\') AS uom FROM inventory_products p LEFT JOIN inventory_uoms u ON u.id=p.uom_id WHERE p.id IN ('.reportIds($ids).')');
     $info=[];foreach($q->fetchAll() as $p){$p['category']=$categories[(int)$p['category_id']]??'';$info[(int)$p['id']]=$p;}return $info;
 }
-function reportSort(array &$rows,array $keys): void
-{
-    usort($rows,static function($a,$b)use($keys){foreach($keys as $k){$c=strnatcasecmp((string)($a[$k]??''),(string)($b[$k]??''));if($c!==0)return $c;}return 0;});
-}
 
 function reportCatalogInventario(): array
 {
