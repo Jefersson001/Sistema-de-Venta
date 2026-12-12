@@ -194,7 +194,7 @@ function permissionModuleUrl(string $module): ?string
         'dashboard'=>['index.php'], 'contactos'=>['index.php','configuracion.php'],
         'venta_directa'=>permissionHas('venta_directa.sales','create')&&permissionContact()?['index.php','inventario.php','solicitudes.php']:['inventario.php','solicitudes.php','index.php'],
         'restaurante'=>['index.php','cuentas.php','configuracion.php'],
-        'ventas'=>['index.php','comisiones.php','pagos-comisiones.php','configuracion.php'],
+        'ventas'=>['index.php','comisiones.php','pagos-comisiones.php','reportes.php','configuracion.php'],
         'compras'=>['index.php','configuracion.php'],
         'produccion'=>['index.php','listas.php'],
         'compra_directa'=>permissionHas('compra_directa.purchases','create')?['index.php','index.php?view=history']:['index.php?view=history'],

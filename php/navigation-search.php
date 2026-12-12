@@ -40,6 +40,10 @@ function navigationSearchCatalog(): array
     $add('ventas',['Comisiones','Comisiones'],'comisiones.php','vendedores');
     $add('ventas',['Comisiones','Pagos de comisiones'],'pagos-comisiones.php','pagar vendedores');
     $add('ventas',['Configuración','Impuestos de venta'],'configuracion.php?section=taxes');
+    $add('ventas',['Reportes'],'reportes.php','informes reportes ventas estadísticas');
+    foreach(['sales_period'=>['Ventas por período','diarias mensuales semanales facturado'],'sales_customer'=>['Ventas por cliente','mejores clientes'],'sales_product'=>['Ventas por producto','más vendidos margen rentabilidad'],
+        'sales_seller'=>['Ventas por vendedor','vendedores desempeño'],'pending_orders'=>['Órdenes pendientes','por entregar por facturar pedidos'],'quotations'=>['Cotizaciones','presupuestos conversión'],
+        'returns'=>['Devoluciones y notas de crédito','devoluciones clientes']] as $report=>[$label,$keywords])$add('ventas',['Reportes',$label],'reportes.php?report='.$report,$keywords);
     foreach(['customer'=>'Clientes','supplier'=>'Proveedores'] as $type=>$label){
         $add('contabilidad',[$label,'Facturas'],'index.php?type='.$type,'notas crédito');
         $add('contabilidad',[$label,'Pagos'],'pagos.php?type='.$type,$type==='customer'?'cobros cobrar':'pagar egresos');

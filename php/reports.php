@@ -14,7 +14,7 @@ require_once __DIR__.'/reports-xlsx.php';
  */
 const REPORT_LIMITS=['html'=>1000,'pdf'=>2500,'xlsx'=>100000];
 
-function reportModules(): array { return ['inventario'=>__DIR__.'/reports-inventory.php','contabilidad'=>__DIR__.'/reports-accounting.php']; }
+function reportModules(): array { return ['inventario'=>__DIR__.'/reports-inventory.php','contabilidad'=>__DIR__.'/reports-accounting.php','ventas'=>__DIR__.'/reports-sales.php']; }
 function reportCatalog(string $module): array
 {
     $file=reportModules()[$module]??null;if(!$file)return [];
