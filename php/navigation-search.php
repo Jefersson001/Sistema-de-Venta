@@ -31,6 +31,10 @@ function navigationSearchCatalog(): array
     $add('compra_directa',['Comprar'],'index.php','compras directas carrito proveedor recepción rápida');
     $add('compra_directa',['Historial'],'index.php?view=history','compras realizadas facturas proveedores');
     $add('compras',['Configuración','Impuestos de compra'],'configuracion.php?section=taxes');
+    $add('compras',['Reportes'],'reportes.php','informes reportes compras estadísticas');
+    foreach(['purchase_period'=>['Compras por período','mensuales facturado proveedores'],'purchase_supplier'=>['Compras por proveedor','principales proveedores'],'purchase_product'=>['Compras por producto','costo promedio'],
+        'purchase_prices'=>['Precios de compra por producto','historial precios variación costo'],'pending_purchases'=>['Órdenes de compra pendientes','por recibir atrasadas'],
+        'purchase_returns'=>['Devoluciones y notas de crédito de proveedores','devolución proveedor']] as $report=>[$label,$keywords])$add('compras',['Reportes',$label],'reportes.php?report='.$report,$keywords);
     $add('ventas',['Órdenes de venta'],'index.php','cotizaciones pedidos clientes');
     $add('venta_directa',['Vender'],'index.php','móvil celular carrito ventas directas contado crédito');
     $add('venta_directa',['Solicitudes de mercancía'],'solicitudes.php','aprobar reposición almacén vendedor');
@@ -64,6 +68,9 @@ function navigationSearchCatalog(): array
     $add('produccion',['Órdenes de producción'],'index.php','fabricar fabricación manufactura elaborar');
     $add('produccion',['Listas de materiales'],'listas.php','receta fórmula componentes ingredientes insumos kit plato subproductos');
     $add('produccion',['Faltantes de kits'],'faltantes.php','ingredientes faltantes restaurante platos inventario');
+    $add('produccion',['Reportes'],'reportes.php','informes reportes producción');
+    foreach(['production_done'=>['Producción realizada','producido costo fabricación'],'consumption'=>['Consumo de materiales','merma desperdicio insumos'],
+        'pending_production'=>['Órdenes de producción pendientes','atrasadas programadas'],'kit_shortages'=>['Faltantes de kits','faltantes componentes']] as $report=>[$label,$keywords])$add('produccion',['Reportes',$label],'reportes.php?report='.$report,$keywords);
     $add('restaurante',['Mapa de mesas'],'index.php','salón atención');
     $add('restaurante',['Cuentas'],'cuentas.php','pedidos consumo comensales');
     $add('restaurante',['Configuración','Áreas'],'configuracion.php?section=restaurant_areas');

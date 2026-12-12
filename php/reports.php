@@ -14,7 +14,7 @@ require_once __DIR__.'/reports-xlsx.php';
  */
 const REPORT_LIMITS=['html'=>1000,'pdf'=>2500,'xlsx'=>100000];
 
-function reportModules(): array { return ['inventario'=>__DIR__.'/reports-inventory.php','contabilidad'=>__DIR__.'/reports-accounting.php','ventas'=>__DIR__.'/reports-sales.php']; }
+function reportModules(): array { return ['inventario'=>__DIR__.'/reports-inventory.php','contabilidad'=>__DIR__.'/reports-accounting.php','ventas'=>__DIR__.'/reports-sales.php','compras'=>__DIR__.'/reports-purchases.php','produccion'=>__DIR__.'/reports-production.php']; }
 function reportCatalog(string $module): array
 {
     $file=reportModules()[$module]??null;if(!$file)return [];
@@ -42,6 +42,7 @@ function reportSort(array &$rows,array $keys): void
 {
     usort($rows,static function($a,$b)use($keys){foreach($keys as $k){$c=strnatcasecmp((string)($a[$k]??''),(string)($b[$k]??''));if($c!==0)return $c;}return 0;});
 }
+function reportNextDay(string $date): string { return (new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d'); }
 function reportEscape(mixed $value): string { return htmlspecialchars((string)$value,ENT_QUOTES,'UTF-8'); }
 function reportToday(): string { return (new DateTimeImmutable('now',new DateTimeZone('America/Caracas')))->format('Y-m-d'); }
 function reportDate(mixed $value): ?string

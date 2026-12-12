@@ -59,16 +59,20 @@ function reportCatalogVentas(): array
 /* ---------- Ventas facturadas ---------- */
 
 /** Líneas facturadas del período por factura y producto, convertidas y con signo (las notas de crédito restan). */
-function reportSalesLines(PDO $db,array $f): array
+function reportSalesLines(PDO $db,array $f): array { return reportInvoiceLines($db,$f,'customer'); }
+/** Líneas de facturas registradas de clientes o proveedores, por factura y producto, convertidas y con signo. */
+function reportInvoiceLines(PDO $db,array $f,string $type): array
 {
-    $args=[$f['from'],$f['to']];$seller='';
+    $args=[$type,$f['from'],$f['to']];$seller='';
     if(($f['salesperson_id']??'')!==''){$seller=' AND i.salesperson_id=?';$args[]=(int)$f['salesperson_id'];}
+    if(($f['supplier_id']??'')!==''){$seller.=' AND i.contact_id=?';$args[]=(int)$f['supplier_id'];}
+    if(($f['product_id']??'')!==''){$seller.=' AND l.product_id=?';$args[]=(int)$f['product_id'];}
     $q=$db->prepare("SELECT i.id,MAX(i.company_id) AS company_id,MAX(i.invoice_date) AS invoice_date,MAX(i.document_type) AS document_type,MAX(i.contact_id) AS contact_id,MAX(i.salesperson_id) AS salesperson_id,
             MAX(i.currency_code) AS currency_code,MAX(i.currency_primary_code) AS currency_primary_code,MAX(i.currency_alternate_code) AS currency_alternate_code,MAX(i.exchange_rate) AS exchange_rate,
             l.product_id,MAX(l.product_name) AS product_name,SUM(l.quantity) AS quantity,SUM(l.base_amount) AS base,SUM(l.tax_amount) AS tax,SUM(l.total_amount) AS total,
             SUM(COALESCE(l.unit_cost,0)*l.quantity) AS cost,SUM(COALESCE(l.commission_unit_amount,0)*l.quantity) AS commission
         FROM accounting_invoices i JOIN accounting_invoice_lines l ON l.invoice_id=i.id
-        WHERE i.invoice_type='customer' AND i.status='posted' AND i.invoice_date BETWEEN ? AND ?$seller AND ".permissionWhere('contabilidad.customer_invoices','i').'
+        WHERE i.invoice_type=? AND i.status='posted' AND i.invoice_date BETWEEN ? AND ?$seller AND ".permissionWhere(permissionInvoiceResource($type),'i').'
         GROUP BY i.id,l.product_id ORDER BY i.id');
     $q->execute($args);$rows=[];
     foreach($q->fetchAll() as $line){
@@ -100,6 +104,12 @@ function reportSalesGroup(array $lines,callable $key,callable $init): array
     foreach($groups as &$g){$g['invoice_count']=count($g['invoices']);$g['credit_count']=count($g['credits']);$g['contact_count']=count($g['contacts']);unset($g['invoices'],$g['credits'],$g['contacts']);}
     unset($g);return array_values($groups);
 }
+/** $a / $b redondeado a dos decimales (mitad hacia arriba); '' si $b es cero. */
+function reportDivide(string $a,string $b): string
+{
+    if(bccomp($b,'0',6)===0)return '';
+    $value=bcdiv($a,$b,6);return bcadd($value,bccomp($value,'0',6)<0?'-0.005':'0.005',2);
+}
 /** Porcentaje de $part sobre $total redondeado a dos decimales; '0' si el total es cero. */
 function reportPercent(string $part,string $total): string
 {
@@ -112,9 +122,9 @@ function reportShare(array &$rows,string $key='base'): void
     $total=reportSum($rows,$key);
     foreach($rows as &$row)$row['share']=reportPercent($row[$key],$total);unset($row);
 }
-function reportSalesPeriod(PDO $db,array $f,array $options,int $limit): array
+function reportSalesPeriod(PDO $db,array $f,array $options,int $limit,string $type='customer'): array
 {
-    $lines=reportSalesLines($db,$f);
+    $lines=reportInvoiceLines($db,$f,$type);$net=$type==='customer'?'Ventas netas':'Compras netas';
     $label=static function(string $date)use($f): string {
         $d=new DateTimeImmutable($date);
         return match($f['group']){'month'=>$d->format('Y-m'),'week'=>$d->modify('monday this week')->format('Y-m-d'),default=>$date};
@@ -126,9 +136,9 @@ function reportSalesPeriod(PDO $db,array $f,array $options,int $limit): array
     $base=reportSum($rows,'base');
     return ['columns'=>[['key'=>'period_label','label'=>match($f['group']){'month'=>'Mes','week'=>'Semana',default=>'Día'},'type'=>'text'],
             ['key'=>'invoice_count','label'=>'Facturas','type'=>'number','decimals'=>0,'sum'=>true],['key'=>'credit_count','label'=>'Notas de crédito','type'=>'number','decimals'=>0,'sum'=>true],
-            ['key'=>'base','label'=>'Ventas netas','type'=>'money','sum'=>true],['key'=>'tax','label'=>'IVA','type'=>'money','sum'=>true],['key'=>'total','label'=>'Total','type'=>'money','sum'=>true]],
-        'rows'=>$rows,'summary'=>[['Moneda',$f['currency']],['Ventas netas',reportNumber($base)],['Promedio por período',reportNumber($rows?bcdiv($base,(string)count($rows),2):'0')]],
-        'notes'=>reportSalesNotes($lines)];
+            ['key'=>'base','label'=>$net,'type'=>'money','sum'=>true],['key'=>'tax','label'=>'IVA','type'=>'money','sum'=>true],['key'=>'total','label'=>'Total','type'=>'money','sum'=>true]],
+        'rows'=>$rows,'summary'=>[['Moneda',$f['currency']],[$net,reportNumber($base)],['Promedio por período',reportNumber($rows?reportDivide($base,(string)count($rows)):'0')]],
+        'notes'=>$type==='customer'?reportSalesNotes($lines):reportPurchaseNotes($lines)];
 }
 function reportSalesCustomer(PDO $db,array $f,array $options,int $limit): array
 {

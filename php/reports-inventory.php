@@ -5,7 +5,6 @@ require_once __DIR__.'/reports.php';
 /* Reportes del módulo Inventario. Las existencias se leen solo de ubicaciones internas. */
 
 function reportIds(array $ids): string { $ids=array_values(array_unique(array_map('intval',$ids)));return $ids?implode(',',$ids):'0'; }
-function reportNextDay(string $date): string { return (new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d'); }
 function reportLocationName(array $storage,?int $location): string
 {
     if(!$location)return '';$record=storageRecord($storage['locations'],$location);
