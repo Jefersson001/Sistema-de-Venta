@@ -41,13 +41,27 @@ $invoiceCompletedOperations=count(array_filter($invoiceOperations,static fn(arra
 <label>Teléfono<input type="tel" readonly value="<?= accountingEscape($record['contact_phone'] ?? '') ?>" placeholder="Sin teléfono registrado"></label>
 <label>Dirección de factura<textarea readonly rows="3"><?= accountingEscape($record['invoice_address']) ?></textarea></label>
 <label>Términos de pago<input readonly value="<?= accountingEscape($record['term_name'] ?? '') ?>"></label>
+<?php if(!empty($page['fiscalReady'])&&$page['type']==='customer'): ?><label>Número de control<input readonly data-invoice-control-number value="<?= accountingEscape($record['control_number'] ?? '') ?>" placeholder="<?= $record['status']==='draft'?'Se asigna al registrar':'Sin número de control' ?>"></label><?php endif; ?>
 </div></section>
 <section class="workspace-form-section" aria-labelledby="invoice-section-1"><h2 id="invoice-section-1" class="workspace-section-title">Fechas y moneda</h2><div class="contact-form-grid">
 <label>Fecha de factura *<input type="date" name="invoice_date" required value="<?= accountingEscape($record['invoice_date']) ?>"></label>
 <label>Fecha de vencimiento<input type="date" name="due_date" value="<?= accountingEscape($record['due_date'] ?? '') ?>"></label>
 <label>Moneda<input readonly value="<?= accountingEscape($record['currency_code']) ?>"></label>
 <label>Tasa de la factura<input readonly data-invoice-rate value="<?= accountingEscape($record['exchange_rate']??'') ?>"><small>1 <?= accountingEscape($record['currency_primary_code']) ?> = tasa en <?= accountingEscape($record['currency_alternate_code']) ?>.</small><small data-invoice-rate-date><?= accountingEscape(($record['exchange_rate_date']??'Fecha histórica no registrada').' · '.(($record['exchange_rate_source']??'')==='bcv'?'BCV':(($record['exchange_rate_source']??'')==='manual'?'Manual':'Tasa guardada'))) ?></small></label>
-</div></section></fieldset></form><div class="contact-notebook" data-notebook><nav class="notebook-tabs" data-notebook-tabs aria-label="Información de la factura"><a id="invoice-tab-lines" href="#invoice-lines">Líneas de factura</a><a id="invoice-tab-other" href="#invoice-other">Otra información</a></nav>
+</div></section></fieldset></form>
+<?php if(!empty($page['fiscalReady'])&&$page['type']==='supplier'): $fiscalForm=$record['status']==='draft'?'invoice-details':'supplier-fiscal'; $fiscalLocked=$record['status']==='cancel'||!permissionHas(permissionInvoiceResource('supplier'),'edit'); ?>
+<section class="workspace-form-section supplier-fiscal-section" aria-labelledby="supplier-fiscal-title"><h2 id="supplier-fiscal-title" class="workspace-section-title"><?= $credit?'Nota de crédito del proveedor':'Factura del proveedor' ?></h2>
+<?php if($fiscalForm==='supplier-fiscal'): ?><form id="supplier-fiscal" method="post" action="index.php?type=supplier&amp;id=<?= (int)$record['id'] ?>"><input type="hidden" name="csrf" value="<?= accountingEscape($page['csrf']) ?>"><input type="hidden" name="version" value="<?= (int)$record['version'] ?>"></form><?php endif; ?>
+<div class="contact-form-grid">
+<label>Número de documento<input form="<?= $fiscalForm ?>" name="supplier_invoice_number" maxlength="40" value="<?= accountingEscape($record['supplier_invoice_number'] ?? '') ?>" <?= $fiscalLocked?'disabled':'' ?> placeholder="Ej.: 000123"></label>
+<label>Número de control<input form="<?= $fiscalForm ?>" name="supplier_control_number" maxlength="40" value="<?= accountingEscape($record['supplier_control_number'] ?? '') ?>" <?= $fiscalLocked?'disabled':'' ?> placeholder="Ej.: 00-000123"></label>
+<label>Fecha del documento<input form="<?= $fiscalForm ?>" type="date" name="supplier_invoice_date" value="<?= accountingEscape($record['supplier_invoice_date'] ?? '') ?>" <?= $fiscalLocked?'disabled':'' ?>></label>
+</div>
+<?php if($fiscalForm==='supplier-fiscal'&&!$fiscalLocked): ?><div class="contact-form-actions"><button class="contact-button" type="submit" form="supplier-fiscal" name="action" value="save_supplier_fiscal">Guardar datos del proveedor</button></div><?php endif; ?>
+<p class="section-subtitle">Datos impresos en el documento recibido. Se usan en el Libro de compras y pueden completarse después de registrar la factura.</p>
+</section>
+<?php endif; ?>
+<div class="contact-notebook" data-notebook><nav class="notebook-tabs" data-notebook-tabs aria-label="Información de la factura"><a id="invoice-tab-lines" href="#invoice-lines">Líneas de factura</a><a id="invoice-tab-other" href="#invoice-other">Otra información</a></nav>
             <section class="notebook-page" id="invoice-lines" data-notebook-page aria-labelledby="invoice-tab-lines">
                 <div class="contact-table-wrap"><table class="contact-table">
                     <thead><tr><th scope="col">Producto</th><th scope="col">Cantidad</th><th scope="col">Precio unitario</th><th scope="col">Impuesto</th><th scope="col">Base imponible</th><?php if ($page['showCommission']): ?><th scope="col" title="Comisión por la cantidad facturada, incluida en el precio">Comisión</th><?php endif; ?><th scope="col">Total</th></tr></thead>

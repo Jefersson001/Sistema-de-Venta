@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/fiscal-numbers.php';
 require_once __DIR__.'/direct-sales-repository.php';
 require_once __DIR__.'/commission-repository.php';
 require_once __DIR__.'/customer-receivables.php';
@@ -174,7 +175,7 @@ function directResolveCustomerReturn(CompanyConnection $db,int $id,array $input,
                 }
             }
             directCompleteOperation($db,$operation);
-            $db->prepare("UPDATE accounting_invoices SET status='posted',version=version+1 WHERE id=?")->execute([$credit]);$q=$db->prepare('SELECT * FROM accounting_invoices WHERE id=?');$q->execute([$invoice['id']]);invoiceRecomputePaymentState($db,$q->fetch());$q->execute([$credit]);invoiceRecomputePaymentState($db,$q->fetch());
+            $db->prepare("UPDATE accounting_invoices SET status='posted',version=version+1 WHERE id=?")->execute([$credit]);invoiceAssignControlNumber($db,(int)$credit);$q=$db->prepare('SELECT * FROM accounting_invoices WHERE id=?');$q->execute([$invoice['id']]);invoiceRecomputePaymentState($db,$q->fetch());$q->execute([$credit]);invoiceRecomputePaymentState($db,$q->fetch());
         }
         $db->prepare('UPDATE direct_sale_actions SET status=?,operation_id=?,credit_id=?,decision_note=?,decided_by=?,decided_at=CURRENT_TIMESTAMP WHERE id=?')->execute([$approve?'done':'rejected',$operation,$credit,$note,permissionUser()['id'],$id]);
     });

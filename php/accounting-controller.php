@@ -19,6 +19,7 @@ function renderAccountingConfiguration(): void
 {
     if (is_string($_GET['section'] ?? null) && in_array($_GET['section'], ['currencies','currency_settings'],true)) { require_once __DIR__.'/currency-controller.php'; renderCurrencyConfiguration($_GET['section']); return; }
     if(is_string($_GET['section']??null)&&in_array($_GET['section'],['accounts','methods','concepts','currencies'],true)) { require_once __DIR__.'/payment-configuration-controller.php';renderPaymentConfiguration($_GET['section']);return; }
+    if(($_GET['section']??null)==='fiscal'){renderFiscalConfiguration();return;}
     if (session_status() !== PHP_SESSION_ACTIVE) { session_start(); }
     $_SESSION['accounting_csrf'] ??= bin2hex(random_bytes(32));
     $config = require __DIR__ . '/config/database.php';
@@ -83,4 +84,34 @@ function renderAccountingConfiguration(): void
         $page['errors'][] = 'No se pudieron cargar los términos de pago. Verifica la conexión y la instalación de Contabilidad.';
     }
     renderModulePage('contabilidad', true, $page);
+}
+
+function renderFiscalConfiguration(): void
+{
+    require_once __DIR__.'/fiscal-numbers.php';
+    if (session_status() !== PHP_SESSION_ACTIVE) session_start();
+    $_SESSION['accounting_csrf'] ??= bin2hex(random_bytes(32));
+    $config = require __DIR__ . '/config/database.php';
+    $page=['available'=>false,'errors'=>[],'view'=>'fiscal','csrf'=>$_SESSION['accounting_csrf'],'flash'=>$_SESSION['accounting_flash']??null,'record'=>FISCAL_DEFAULTS,
+        'databaseStatus'=>['connected'=>false,'database'=>$config['database'],'error'=>null]];
+    unset($_SESSION['accounting_flash']);
+    try{
+        $db=createDatabaseConnection();$page['databaseStatus']['connected']=true;
+        if(!fiscalTablesReady($db)){http_response_code(503);$page['errors'][]='Falta aplicar la migración de datos fiscales.';renderModulePage('contabilidad',true,$page);return;}
+        $page['available']=true;$page['record']=fiscalSettings($db);
+        if($_SERVER['REQUEST_METHOD']==='POST'){
+            if(!is_string($_POST['csrf']??null)||!hash_equals($page['csrf'],$_POST['csrf'])){http_response_code(403);$page['errors'][]='La sesión del formulario no es válida. Recarga la página.';}
+            elseif(($_POST['action']??'')!=='save_fiscal_numbering'){http_response_code(400);$page['errors'][]='La operación solicitada no es válida.';}
+            else{
+                [$data,$errors]=fiscalReadSettings($_POST);$page['errors']=$errors;$page['record']=$data+['version'=>$page['record']['version']];
+                if(!$errors){
+                    try{fiscalSaveSettings($db,$data,(int)($_POST['version']??-1));$_SESSION['accounting_flash']='Numeración fiscal guardada.';header('Location: configuracion.php?section=fiscal',true,303);exit;}
+                    catch(InvalidArgumentException $e){$page['errors'][]=$e->getMessage();}
+                }
+            }
+        }
+        $q=$db->prepare("SELECT control_number,name,invoice_date FROM accounting_invoices WHERE control_number IS NOT NULL ORDER BY id DESC LIMIT 1");$q->execute();$page['last']=$q->fetch()?:null;
+        $r=$page['record'];$page['preview']=fiscalFormatControl((string)$r['control_prefix'],max(1,(int)$r['control_next']),(int)$r['control_digits']);
+    }catch(PDOException $e){error_log('Numeración fiscal: '.$e->getMessage());http_response_code(503);$page['available']=false;$page['errors'][]='No se pudo cargar la numeración fiscal.';}
+    renderModulePage('contabilidad',true,$page);
 }

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/fiscal-numbers.php';
 require_once __DIR__.'/restaurant-repository.php';
 require_once __DIR__.'/sales-repository.php';
 require_once __DIR__.'/workflow-invoices.php';
@@ -121,7 +122,7 @@ function restaurantCheckout(PDO $db,int $id,array $input): int
             }
             $trace('invoice');$invoice=workflowCreateInvoice($db,'sale',$sale);
             // Same date/rate validation and payment-state computation used by invoice registration.
-            $db->prepare("UPDATE accounting_invoices SET status='posted',version=version+1 WHERE id=? AND status='draft'")->execute([$invoice]);
+            $db->prepare("UPDATE accounting_invoices SET status='posted',version=version+1 WHERE id=? AND status='draft'")->execute([$invoice]);invoiceAssignControlNumber($db,(int)$invoice);
             $trace('payment');$collection=restaurantCollectPayments($db,$id,$account,$invoice,$cart,$customer,$input);
             $trace('close');$q=$db->prepare('SELECT * FROM accounting_invoices WHERE id=?');$q->execute([$invoice]);$invoiceRow=$q->fetch();invoiceRecomputePaymentState($db,$invoiceRow);
             $details=invoicePaymentDetails($db,$invoice);if(bccomp($details['settled'],$cart['total'],2)!==0)throw new LogicException('El cobro no coincide con la factura.');

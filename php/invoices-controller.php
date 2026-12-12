@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/fiscal-numbers.php';
 require_once __DIR__.'/seller-list-filter.php';
 require_once __DIR__ . '/accounting-controller.php';
 require_once __DIR__ . '/commerce-repository.php';
@@ -39,7 +40,25 @@ function renderAccountingInvoices(): void
         }
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page['available']) {
             if (! is_string($_POST['csrf'] ?? null) || ! hash_equals($page['csrf'], $_POST['csrf'])) { http_response_code(403); $page['errors'][] = 'La sesión del formulario no es válida.'; }
-            elseif (! $id || ! in_array($_POST['action'] ?? '', ['save_invoice', 'confirm_invoice', 'cancel_invoice', 'mark_invoice_sent', 'register_payment', 'settle_payment', 'cancel_payment', 'reverse_invoice', 'create_credit','apply_existing_payment'], true)) { http_response_code(400); $page['errors'][] = 'La operación no es válida.'; }
+            elseif (! $id || ! in_array($_POST['action'] ?? '', ['save_invoice', 'confirm_invoice', 'cancel_invoice', 'mark_invoice_sent', 'register_payment', 'settle_payment', 'cancel_payment', 'reverse_invoice', 'create_credit','apply_existing_payment','save_supplier_fiscal'], true)) { http_response_code(400); $page['errors'][] = 'La operación no es válida.'; }
+            elseif ($_POST['action']==='save_supplier_fiscal') {
+                [$fiscal,$fiscalErrors]=supplierFiscalRead($_POST);
+                if($type!=='supplier'||!fiscalTablesReady($db))$fiscalErrors=['La factura no admite datos del proveedor.'];
+                $page['record']=array_merge($page['record'],$fiscal);$page['errors']=array_merge($page['errors'],$fiscalErrors);
+                if(!$page['errors']){
+                    $db->beginTransaction();
+                    try{
+                        $lock=$db->prepare('SELECT * FROM accounting_invoices WHERE id=? FOR UPDATE');$lock->execute([$id]);$current=$lock->fetch();
+                        if((int)$current['version']!==salesId($_POST['version']??null))throw new InvalidArgumentException('La factura cambió en otra ventana. Recarga antes de continuar.');
+                        if($current['status']==='cancel')throw new InvalidArgumentException('La factura cancelada no admite cambios.');
+                        supplierFiscalCheckDuplicate($db,$current,$fiscal);supplierFiscalSave($db,$id,$fiscal);
+                        $db->prepare('UPDATE accounting_invoices SET version=version+1 WHERE id=?')->execute([$id]);
+                        $db->commit();$_SESSION['invoice_flash']='Datos de la factura del proveedor guardados.';
+                        header('Location: index.php?type='.$type.'&id='.$id,true,303);exit;
+                    }catch(InvalidArgumentException $e){$db->rollBack();$page['errors'][]=$e->getMessage();}
+                    catch(Throwable $e){$db->rollBack();throw $e;}
+                }
+            }
             elseif ($_POST['action']==='apply_existing_payment') {
                 try {
                     $paymentId=salesId($_POST['existing_payment_id']??null);if(!$paymentId)throw new InvalidArgumentException('Selecciona un pago disponible.');
@@ -71,6 +90,10 @@ function renderAccountingInvoices(): void
                     $data[$field] = is_string($value) ? $value : '';
                 }
                 if ($data['due_date'] && $data['due_date'] < $data['invoice_date']) $page['errors'][] = 'El vencimiento no puede ser anterior a la fecha de factura.';
+                $fiscal=null;
+                if($type==='supplier'&&array_key_exists('supplier_invoice_number',$_POST)&&fiscalTablesReady($db)){
+                    [$fiscal,$fiscalErrors]=supplierFiscalRead($_POST);$page['errors']=array_merge($page['errors'],$fiscalErrors);$page['record']=array_merge($page['record'],$fiscal);
+                }
                 if (! $page['errors']) {
                     workflowBegin($db);
                     try {
@@ -87,11 +110,13 @@ function renderAccountingInvoices(): void
                         }
                         if ($current['document_type']==='credit') saveCreditNoteQuantities($db,$current,is_array($_POST['credit_quantities']??null)?$_POST['credit_quantities']:[]);
                         $status = $_POST['action'] === 'confirm_invoice' ? 'posted' : 'draft';
+                        if($fiscal!==null){supplierFiscalCheckDuplicate($db,$current,$fiscal);supplierFiscalSave($db,$id,$fiscal);}
                         $snapshot=invoiceExchangeSnapshot($db,$current,$data['invoice_date']);
                         if($status==='posted'&&!$snapshot['exchange_rate'])throw new InvalidArgumentException('No hay una tasa vigente para la fecha de factura. Registra la tasa histórica antes de confirmar.');
                         $db->prepare('UPDATE accounting_invoices SET invoice_date = ?, due_date = ?, status = ?, exchange_rate=?,exchange_rate_date=?,exchange_rate_source=?, version = version + 1 WHERE id = ?')->execute([$data['invoice_date'], $data['due_date'], $status,$snapshot['exchange_rate'],$snapshot['exchange_rate_date'],$snapshot['exchange_rate_source'], $id]);
                         $fresh=$db->prepare('SELECT * FROM accounting_invoices WHERE id=?');$fresh->execute([$id]);invoiceFreezeUsdDebt($db,$fresh->fetch());
                         if ($status === 'posted') {
+                            invoiceAssignControlNumber($db,$id);
                             $fresh=$db->prepare('SELECT * FROM accounting_invoices WHERE id=?');$fresh->execute([$id]);invoiceRecomputePaymentState($db,$fresh->fetch());
                             if ($current['reversal_of_id']) { $fresh->execute([$current['reversal_of_id']]);invoiceRecomputePaymentState($db,$fresh->fetch()); }
                         }
@@ -103,6 +128,7 @@ function renderAccountingInvoices(): void
             }
         }
         if ($page['view'] === 'form' && $page['available']) {
+            $page['fiscalReady']=fiscalTablesReady($db);
             $page['showCommission'] = $type === 'customer' && $page['record']['document_type'] === 'invoice';
             if ($page['showCommission']) {
                 $commission = invoiceCommissionSummary($db, $page['record']);
@@ -135,7 +161,7 @@ function renderAccountingInvoices(): void
                 $where.=sellerListCondition($page['sellerFilter'],'i.salesperson_id',$params);
             }
             foreach(['sale_id','purchase_id'] as $key) if($filterId=salesId($_GET[$key]??null)) { $where.=' AND i.'.$key.' = :'.$key; $params[$key]=$filterId; }
-            if ($page['search'] !== '') { $where .= ' AND (i.name LIKE :reference OR c.name LIKE :contact)'; $params['reference'] = $params['contact'] = '%' . $page['search'] . '%'; }
+            if ($page['search'] !== '') { $fiscalSearch=fiscalTablesReady($db); $where .= ' AND (i.name LIKE :reference OR c.name LIKE :contact'.($fiscalSearch?' OR i.control_number LIKE :control OR i.supplier_invoice_number LIKE :supplier_number':'').')'; $params['reference'] = $params['contact'] = '%' . $page['search'] . '%'; if($fiscalSearch)$params['control']=$params['supplier_number']=$params['reference']; }
             if (isset(invoiceStatuses()[$page['statusFilter']])) { $where .= ' AND i.status = :status'; $params['status'] = $page['statusFilter']; }
             elseif ($page['statusFilter'] === 'sent') { $where .= " AND i.status = 'posted' AND i.sent_at IS NOT NULL"; }
             elseif (isset(invoicePaymentStates()[$page['statusFilter']])) { $where .= " AND i.status = 'posted' AND i.payment_state = :payment_state"; $params['payment_state'] = $page['statusFilter']; }

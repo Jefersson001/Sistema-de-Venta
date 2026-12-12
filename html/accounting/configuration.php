@@ -5,11 +5,25 @@
 <section aria-labelledby="accounting-title">
     <div class="contact-toolbar"><div><p class="eyebrow">CONTABILIDAD · CONFIGURACIÓN</p>
         <?php if ($page['view'] !== 'home'): ?><a class="overview-link" href="<?= $page['view'] === 'form' ? 'configuracion.php?section=payment_terms' : 'configuracion.php' ?>">← <?= $page['view'] === 'form' ? 'Términos de pago' : 'Configuración' ?></a><?php endif; ?>
-        <h1 id="accounting-title"><?= $page['view'] === 'home' ? 'Configuración' : 'Términos de pago' ?></h1></div>
+        <h1 id="accounting-title"><?= $page['view'] === 'home' ? 'Configuración' : ($page['view']==='fiscal'?'Numeración fiscal':'Términos de pago') ?></h1></div>
         <?php if ($page['view'] === 'list'): ?><a class="contact-button contact-button-primary" href="configuracion.php?section=payment_terms&amp;new=1">+ Nuevo término de pago</a><?php endif; ?>
     </div>
     <?php if ($page['view'] === 'home'): ?>
-        <div class="catalog-options"><a class="catalog-option" href="configuracion.php?section=concepts"><strong>Conceptos de ingresos y egresos</strong><span>Configurar →</span></a><a class="catalog-option" href="configuracion.php?section=accounts"><strong>Cajas y bancos</strong><span>Configurar →</span></a><a class="catalog-option" href="configuracion.php?section=methods"><strong>Medios de pago</strong><span>Configurar →</span></a><a class="catalog-option" href="configuracion.php?section=currencies"><strong>Monedas</strong><span>Configurar →</span></a><a class="catalog-option" href="configuracion.php?section=payment_terms"><strong>Términos de pago</strong><span><?= $page['total'] ?> registros <span aria-hidden="true">→</span></span></a></div>
+        <div class="catalog-options"><a class="catalog-option" href="configuracion.php?section=concepts"><strong>Conceptos de ingresos y egresos</strong><span>Configurar →</span></a><a class="catalog-option" href="configuracion.php?section=accounts"><strong>Cajas y bancos</strong><span>Configurar →</span></a><a class="catalog-option" href="configuracion.php?section=methods"><strong>Medios de pago</strong><span>Configurar →</span></a><a class="catalog-option" href="configuracion.php?section=currencies"><strong>Monedas</strong><span>Configurar →</span></a><a class="catalog-option" href="configuracion.php?section=fiscal"><strong>Numeración fiscal</strong><span>Configurar →</span></a><a class="catalog-option" href="configuracion.php?section=payment_terms"><strong>Términos de pago</strong><span><?= $page['total'] ?> registros <span aria-hidden="true">→</span></span></a></div>
+    <?php elseif ($page['view'] === 'fiscal'): $fiscal=$page['record']; ?>
+        <form class="contact-sheet" method="post" action="configuracion.php?section=fiscal">
+            <input type="hidden" name="csrf" value="<?= accountingEscape($page['csrf']) ?>"><input type="hidden" name="action" value="save_fiscal_numbering"><input type="hidden" name="version" value="<?= (int)$fiscal['version'] ?>">
+            <h2>Número de control de facturas de cliente</h2>
+            <p class="section-subtitle">Se asigna automáticamente al registrar cada factura o nota de crédito de cliente y no se reutiliza. Configura la serie y el próximo número según tu talonario o imprenta autorizada.</p>
+            <div class="contact-form-grid">
+                <label>Serie o prefijo<input name="control_prefix" maxlength="10" pattern="[A-Za-z0-9\-]{0,10}" value="<?= accountingEscape((string)$fiscal['control_prefix']) ?>"><small>Ej.: 00-</small></label>
+                <label>Próximo número *<input type="number" name="control_next" min="1" required value="<?= (int)$fiscal['control_next'] ?>"></label>
+                <label>Dígitos *<input type="number" name="control_digits" min="4" max="12" required value="<?= (int)$fiscal['control_digits'] ?>"></label>
+            </div>
+            <dl class="workspace-balance-summary"><div><dt>Próximo número de control</dt><dd data-fiscal-preview><?= accountingEscape($page['preview'] ?? '') ?></dd></div>
+                <div><dt>Último asignado</dt><dd><?= !empty($page['last'])?accountingEscape($page['last']['control_number'].' · '.$page['last']['name']):'Ninguno' ?></dd></div></dl>
+            <div class="contact-form-actions"><button class="contact-button contact-button-primary" type="submit">Guardar</button><a class="contact-button" href="configuracion.php">Volver</a></div>
+        </form>
     <?php elseif ($page['view'] === 'form'): ?>
         <form class="contact-sheet" method="post" action="configuracion.php?section=payment_terms<?= isset($page['record']['id']) ? '&amp;id=' . (int) $page['record']['id'] : '&amp;new=1' ?>">
             <input type="hidden" name="csrf" value="<?= accountingEscape($page['csrf']) ?>"><input type="hidden" name="action" value="save_payment_term">

@@ -20,6 +20,8 @@ function businessDocumentData(PDO $db,array $m,int $id): array
     $status=['draft'=>'Borrador','sent'=>'Enviada','sale'=>'Confirmada','purchase'=>'Confirmada','waiting'=>'En espera','ready'=>'Lista','done'=>'Realizada','posted'=>'Registrada','cancel'=>'Cancelada'][$row['status']]??$row['status'];
     $meta=['Fecha'=>$row['order_date']??$row['scheduled_date']??$row['invoice_date']??''];
     if(!empty($row['due_date']))$meta['Vencimiento']=$row['due_date'];
+    if(!empty($row['control_number']))$meta['N.º de control']=$row['control_number'];
+    if(!empty($row['supplier_invoice_number']))$meta['Documento del proveedor']=$row['supplier_invoice_number'].(!empty($row['supplier_control_number'])?' · Control '.$row['supplier_control_number']:'');
     if(!$stock)$meta['Moneda']=$row['currency_code'];
     $references=[];
     if(!empty($row['delivery_address']))$meta['Dirección de entrega']=$row['delivery_address'];

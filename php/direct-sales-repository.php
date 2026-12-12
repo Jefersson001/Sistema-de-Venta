@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/fiscal-numbers.php';
 require_once __DIR__.'/commerce-repository.php';
 require_once __DIR__.'/inventory-stock-repository.php';
 require_once __DIR__.'/inventory-tracking.php';
@@ -161,7 +162,7 @@ function directCheckout(CompanyConnection $db,array $input): int {
         $sale=saveSalesQuotation($db,$data,$saleLines,null,null);transitionSalesQuotation($db,$sale,1,'sale');
         $operation=createLinkedStockOperation($db,'sale',$sale);directCompleteOperation($db,$operation);
         $invoice=workflowCreateInvoice($db,'sale',$sale);
-        $db->prepare("UPDATE accounting_invoices SET status='posted',version=version+1 WHERE id=? AND status='draft'")->execute([$invoice]);
+        $db->prepare("UPDATE accounting_invoices SET status='posted',version=version+1 WHERE id=? AND status='draft'")->execute([$invoice]);invoiceAssignControlNumber($db,$invoice);
         $q=$db->prepare('SELECT * FROM accounting_invoices WHERE id=?');$q->execute([$invoice]);invoiceRecomputePaymentState($db,$q->fetch());
         $db->prepare('UPDATE direct_sale_checkouts SET sale_id=?,operation_id=?,invoice_id=? WHERE id=?')->execute([$sale,$operation,$invoice,$id]);
         return $id;
