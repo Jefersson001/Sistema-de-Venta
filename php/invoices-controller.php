@@ -6,6 +6,7 @@ require_once __DIR__ . '/accounting-controller.php';
 require_once __DIR__ . '/commerce-repository.php';
 require_once __DIR__ . '/invoice-status-repository.php';
 require_once __DIR__ . '/commission-repository.php';
+require_once __DIR__ . '/withholdings.php';
 
 function renderAccountingInvoices(): void
 {
@@ -40,7 +41,7 @@ function renderAccountingInvoices(): void
         }
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page['available']) {
             if (! is_string($_POST['csrf'] ?? null) || ! hash_equals($page['csrf'], $_POST['csrf'])) { http_response_code(403); $page['errors'][] = 'La sesión del formulario no es válida.'; }
-            elseif (! $id || ! in_array($_POST['action'] ?? '', ['save_invoice', 'confirm_invoice', 'cancel_invoice', 'mark_invoice_sent', 'register_payment', 'settle_payment', 'cancel_payment', 'reverse_invoice', 'create_credit','apply_existing_payment','save_supplier_fiscal'], true)) { http_response_code(400); $page['errors'][] = 'La operación no es válida.'; }
+            elseif (! $id || ! in_array($_POST['action'] ?? '', ['save_invoice', 'confirm_invoice', 'cancel_invoice', 'mark_invoice_sent', 'register_payment', 'settle_payment', 'cancel_payment', 'reverse_invoice', 'create_credit','apply_existing_payment','save_supplier_fiscal','register_withholding','cancel_withholding'], true)) { http_response_code(400); $page['errors'][] = 'La operación no es válida.'; }
             elseif ($_POST['action']==='save_supplier_fiscal') {
                 [$fiscal,$fiscalErrors]=supplierFiscalRead($_POST);
                 if($type!=='supplier'||!fiscalTablesReady($db))$fiscalErrors=['La factura no admite datos del proveedor.'];
@@ -58,6 +59,13 @@ function renderAccountingInvoices(): void
                     }catch(InvalidArgumentException $e){$db->rollBack();$page['errors'][]=$e->getMessage();}
                     catch(Throwable $e){$db->rollBack();throw $e;}
                 }
+            }
+            elseif (in_array($_POST['action'],['register_withholding','cancel_withholding'],true)) {
+                try {
+                    if($_POST['action']==='register_withholding'){withholdingRegister($db,$id,salesId($_POST['version']??null),$_POST);$_SESSION['invoice_flash']='Retención registrada y aplicada a la factura.';}
+                    else{withholdingCancel($db,$id,salesId($_POST['version']??null),salesId($_POST['withholding_id']??null)??0,is_string($_POST['reason']??null)?$_POST['reason']:'');$_SESSION['invoice_flash']='Retención anulada.';}
+                    header('Location: index.php?type='.$type.'&id='.$id,true,303);exit;
+                }catch(InvalidArgumentException $e){$page['errors'][]=$e->getMessage();}
             }
             elseif ($_POST['action']==='apply_existing_payment') {
                 try {
@@ -143,8 +151,22 @@ function renderAccountingInvoices(): void
             $page['paymentDetails'] = invoicePaymentDetails($db, $id);$page['debt']=paymentDebtPosition($db,$page['record'],$page['paymentDetails']);
             $page['proofs']=[];
             foreach($page['paymentDetails']['payments'] as $payment)if(!empty($payment['payment_id']))$page['proofs']=array_merge($page['proofs'],loadPaymentProofs($db,'payment',(int)$payment['payment_id']));
-            $page['settings']=accountingCurrencies($db);$page['paymentAccounts']=$db->query('SELECT * FROM accounting_payment_accounts ORDER BY name,id')->fetchAll();$page['paymentMethods']=$db->query('SELECT * FROM accounting_payment_methods ORDER BY name,id')->fetchAll();$page['availablePayments']=[];
+            $page['settings']=accountingCurrencies($db);$page['paymentAccounts']=$db->query("SELECT * FROM accounting_payment_accounts WHERE account_type<>'withholding' ORDER BY name,id")->fetchAll();$page['paymentMethods']=$db->query('SELECT * FROM accounting_payment_methods ORDER BY name,id')->fetchAll();$page['availablePayments']=[];
             $page['paymentConcepts']=treasuryConcepts($db);
+            $page['withholdingReady']=withholdingReady($db);$page['withholdings']=[];$page['canWithhold']=false;
+            if($page['withholdingReady']){
+                $page['withholdings']=withholdingsForInvoice($db,$id);$page['withholdingSettings']=withholdingSettings($db);
+                $page['igtf']=$page['withholdingSettings']['igtf_enabled']?$page['withholdingSettings']['igtf_rate']:null;
+                $kinds=[];foreach($page['withholdings'] as $w)if($w['payment_id'])$kinds[(int)$w['payment_id']]=$w;
+                foreach($page['paymentDetails']['payments'] as &$paymentRow)$paymentRow['withholding']=$kinds[(int)$paymentRow['payment_id']]??null;unset($paymentRow);
+                $page['canWithhold']=permissionHas(permissionInvoiceResource($type),'register_payment')&&$page['record']['status']==='posted'&&$page['record']['document_type']==='invoice'&&$page['record']['payment_state']!=='reversed';
+                if($page['canWithhold'])$page['islrConcepts']=islrConcepts($db,true);
+                if(isset($_GET['withholding'])){
+                    $wid=salesId($_GET['withholding'])??0;$found=null;foreach($page['withholdings'] as $w)if((int)$w['id']===$wid)$found=$w;
+                    if(!$found)authStop(404,'El comprobante no pertenece a esta factura.');
+                    renderWithholdingVoucher($db,$page['record'],$found);return;
+                }
+            }
             $page['defaultPaymentConcept']=treasuryDefaultConcept($db,$type,(($type==='customer')===($page['record']['document_type']==='invoice'))?'inbound':'outbound');
             if(permissionHas(permissionPaymentResource($type),'allocate')&&permissionHas(permissionInvoiceResource($type),'register_payment')&&$page['record']['status']==='posted'&&$page['record']['payment_state']!=='reversed'){
                 $inbound=($type==='customer')===($page['record']['document_type']==='invoice');$q=$db->prepare("SELECT id FROM accounting_payments WHERE contact_id=? AND partner_type=? AND direction=? AND status IN('pending','settled') ORDER BY payment_date,id");$q->execute([$page['record']['contact_id'],$type,$inbound?'inbound':'outbound']);

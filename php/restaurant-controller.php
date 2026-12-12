@@ -137,7 +137,7 @@ function renderRestaurantPage(string $view): void
                 if(permissionRecord('restaurante.accounts',$id,'confirm') && permissionRecord('restaurante.accounts',$id,'pay')){
                     $page['clients']=restaurantRows($db,"SELECT c.id,c.name FROM contacts c JOIN contact_types t ON t.id=c.type_id WHERE c.active=1 AND t.system_key='client' ORDER BY c.name");
                     $page['locations']=restaurantRows($db,"SELECT id,name FROM inventory_locations WHERE location_type='internal' ORDER BY name");
-                    $page['cashAccounts']=restaurantRows($db,'SELECT id,name,account_type FROM accounting_payment_accounts WHERE currency_code IS NULL OR currency_code=? ORDER BY name',[$page['cart']['currency']]);
+                    $page['cashAccounts']=restaurantRows($db,"SELECT id,name,account_type FROM accounting_payment_accounts WHERE account_type<>'withholding' AND (currency_code IS NULL OR currency_code=?) ORDER BY name",[$page['cart']['currency']]);
                     $page['methods']=restaurantRows($db,'SELECT id,name,allow_change FROM accounting_payment_methods ORDER BY name');
                 }
             }

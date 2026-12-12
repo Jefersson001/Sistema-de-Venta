@@ -103,7 +103,7 @@ function loadCashFlowSummary(PDO $db,array $range,?int $accountId=null): array
 function loadCashFlowAccounts(PDO $db,array $range): array
 {
     $codes=accountingCurrencyCodes(accountingCurrencies($db));$accounts=[];
-    foreach($db->query('SELECT * FROM accounting_payment_accounts ORDER BY name,id')->fetchAll() as $a){$a['currencies']=cashFlowZeroAmounts($a['currency_code']?[$a['currency_code']]:$codes);$a['count']=0;$accounts[(int)$a['id']]=$a;}
+    foreach($db->query("SELECT * FROM accounting_payment_accounts WHERE account_type<>'withholding' ORDER BY name,id")->fetchAll() as $a){$a['currencies']=cashFlowZeroAmounts($a['currency_code']?[$a['currency_code']]:$codes);$a['count']=0;$accounts[(int)$a['id']]=$a;}
     foreach(cashFlowLedgerTotals($db,$range) as $row){cashFlowMerge($accounts[(int)$row['account_id']]['currencies'],$row);$accounts[(int)$row['account_id']]['count']+=(int)$row['movement_count'];}
     foreach(loadCashFlowMethods($db,$range) as $method)$accounts[(int)$method['account_id']]['currencies'][$method['currency_code']]['methods'][]=$method;
     foreach($accounts as &$a)$a['currencies']=array_values($a['currencies']);unset($a);return array_values($accounts);

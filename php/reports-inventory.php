@@ -112,7 +112,38 @@ function reportCatalogInventario(): array
             'filters'=>[['type'=>'days','name'=>'days','label'=>'Sin movimiento desde hace (días)','default'=>90],$location,$category,
                 ['type'=>'check','name'=>'only_stock','label'=>'Solo productos con existencia','default'=>true]],
             'run'=>'reportInventoryIdle'],
+        ['key'=>'low_stock','group'=>'Control','title'=>'Productos bajo mínimo','resource'=>'inventario.stock',
+            'description'=>'Productos cuya existencia disponible está por debajo de la existencia mínima indicada en su ficha.',
+            'filters'=>[$location,$category,['type'=>'check','name'=>'include_ok','label'=>'Incluir también los que están en el mínimo o por encima','default'=>false]],
+            'run'=>'reportInventoryLowStock'],
     ];
+}
+
+function reportInventoryLowStock(PDO $db,array $f,array $options,int $limit): array
+{
+    $columns=[['key'=>'product_name','label'=>'Producto','type'=>'text'],['key'=>'barcode','label'=>'Código de barras','type'=>'text'],['key'=>'category','label'=>'Categoría','type'=>'text'],
+        ['key'=>'uom','label'=>'Unidad','type'=>'text'],['key'=>'min_quantity','label'=>'Mínimo','type'=>'number'],['key'=>'quantity','label'=>'Existencia','type'=>'number'],
+        ['key'=>'reserved','label'=>'Reservado','type'=>'number'],['key'=>'available','label'=>'Disponible','type'=>'number'],['key'=>'missing','label'=>'Faltante','type'=>'number'],['key'=>'state','label'=>'Estado','type'=>'text']];
+    if(!$db->query("SHOW COLUMNS FROM inventory_products LIKE 'min_quantity'")->fetch())return ['columns'=>$columns,'rows'=>[],'notes'=>['Falta aplicar la migración de existencia mínima.']];
+    $params=[];$where=array_merge(['p.min_quantity IS NOT NULL',"p.product_type='goods'"],reportProductWhere($db,['category_id'=>$f['category_id']??''],'p',$params));
+    $q=$db->prepare('SELECT p.id,p.company_id,p.min_quantity FROM inventory_products p WHERE '.implode(' AND ',$where));$q->execute($params);$products=$q->fetchAll();
+    if(!$products)return ['columns'=>$columns,'rows'=>[],'notes'=>['Ningún producto tiene existencia mínima. Indícala en la pestaña Características de la ficha del producto.']];
+    $stock=[];
+    foreach(reportStockRows($db,['cutoff'=>reportToday(),'location'=>$f['location']??'','category_id'=>$f['category_id']??''],$options) as $row){
+        $id=(int)$row['product_id'];$stock[$id]??=['quantity'=>'0','reserved'=>'0'];
+        $stock[$id]['quantity']=bcadd($stock[$id]['quantity'],(string)$row['quantity'],2);$stock[$id]['reserved']=bcadd($stock[$id]['reserved'],(string)($row['reserved']??'0'),2);
+    }
+    $info=reportProductInfo($db,array_column($products,'id'));$rows=[];$below=0;
+    foreach($products as $p){
+        $id=(int)$p['id'];$quantity=$stock[$id]['quantity']??'0.00';$reserved=$stock[$id]['reserved']??'0.00';$available=bcsub($quantity,$reserved,2);
+        $missing=bcsub($p['min_quantity'],$available,2);$low=bccomp($missing,'0',2)>0;
+        if($low)$below++;elseif(empty($f['include_ok']))continue;
+        $rows[]=($info[$id]??[])+['company_id'=>$p['company_id'],'min_quantity'=>$p['min_quantity'],'quantity'=>$quantity,'reserved'=>$reserved,'available'=>$available,
+            'missing'=>$low?$missing:'0.00','state'=>$low?(bccomp($available,'0',2)<=0?'Sin existencia':'Bajo mínimo'):'Suficiente'];
+    }
+    usort($rows,static fn($a,$b)=>bccomp((string)$b['missing'],(string)$a['missing'],2)?:strcmp((string)($a['product_name']??''),(string)($b['product_name']??'')));
+    return ['columns'=>$columns,'rows'=>$rows,'summary'=>[['Productos con mínimo',(string)count($products)],['Bajo mínimo',(string)$below]],
+        'notes'=>['Disponible = existencia actual en ubicaciones internas menos lo reservado. Faltante = mínimo menos disponible.']];
 }
 
 function reportInventoryStock(PDO $db,array $f,array $options,int $limit): array

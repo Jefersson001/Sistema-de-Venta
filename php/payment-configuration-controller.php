@@ -9,7 +9,7 @@ function renderPaymentConfiguration(string $section): void
     try{
         $db=createDatabaseConnection();$page['available']=true;$page['databaseStatus']['connected']=true;$page['settings']=accountingCurrencies($db);
         if(isset($_GET['id'])&&!accountingId($_GET['id'])){http_response_code(404);$page['available']=false;$page['errors'][]='El registro no existe.';}
-        if($id){$q=$db->prepare('SELECT * FROM '.$def['table'].' WHERE id=?');$q->execute([$id]);$page['record']=$q->fetch()?:[];if(!$page['record']){http_response_code(404);$page['available']=false;$page['errors'][]='El registro no existe.';}}
+        if($id){$q=$db->prepare('SELECT * FROM '.$def['table'].' WHERE id=?');$q->execute([$id]);$page['record']=$q->fetch()?:[];if(!$page['record']||($page['record']['account_type']??null)==='withholding'){http_response_code(404);$page['available']=false;$page['errors'][]=$page['record']?'La cuenta de retenciones la administra el sistema desde las facturas.':'El registro no existe.';}}
         if($_SERVER['REQUEST_METHOD']==='POST'&&$page['available']){
             if(!is_string($_POST['csrf']??null)||!hash_equals($page['csrf'],$_POST['csrf'])){http_response_code(403);$page['errors'][]='La sesión del formulario no es válida.';}
             elseif($page['view']!=='form'||($_POST['action']??'')!=='save_configuration'){http_response_code(400);$page['errors'][]='La acción no es válida.';}
@@ -38,7 +38,7 @@ function renderPaymentConfiguration(string $section): void
             }catch(InvalidArgumentException $e){if($db->inTransaction())$db->rollBack();$page['errors'][]=$e->getMessage();$page['record']=$_POST+$page['record'];}
             catch(PDOException $e){if($db->inTransaction())$db->rollBack();if(($e->errorInfo[1]??null)!==1062)throw $e;$page['errors'][]='Ya existe un registro con ese nombre.';}
         }
-        if($page['view']==='list'){$page['search']=is_string($_GET['q']??null)?mb_substr(trim($_GET['q']),0,120):'';$q=$db->prepare('SELECT * FROM '.$def['table'].' WHERE name LIKE ? ORDER BY name,id');$q->execute(['%'.$page['search'].'%']);$page['rows']=$q->fetchAll();}
+        if($page['view']==='list'){$page['search']=is_string($_GET['q']??null)?mb_substr(trim($_GET['q']),0,120):'';$q=$db->prepare('SELECT * FROM '.$def['table'].' WHERE name LIKE ?'.($section==='accounts'?" AND account_type<>'withholding'":'').' ORDER BY name,id');$q->execute(['%'.$page['search'].'%']);$page['rows']=$q->fetchAll();}
     }catch(PDOException $e){error_log('Configuración de pagos: '.$e->getMessage());http_response_code(503);$page['available']=false;$page['errors'][]='No se pudo cargar la configuración de pagos.';}
     renderModulePage('contabilidad',true,$page);
 }

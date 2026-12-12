@@ -81,7 +81,7 @@ try {
     raCheck($code===200,'El catálogo de Contabilidad no abrió.');
     foreach(['Libro de ventas','Libro de compras','Resumen de IVA','Cuentas por cobrar por antigüedad','Cuentas por pagar por antigüedad','Estado de cuenta de cliente','Estado de cuenta de proveedor','Libro de caja y bancos','Cobros y pagos por medio de pago','Ingresos y egresos por concepto'] as $title)
         raCheck(str_contains($html,'>'.$title.'</span>'),'Falta la tarjeta '.$title.'.');
-    raCheck(substr_count($html,'data-report-open')===10&&str_contains($html,'>Reportes <span')&&str_contains($html,'href="reportes.php" aria-current="page"'),'El menú Reportes de Contabilidad no está activo.');
+    raCheck(substr_count($html,'data-report-open')===13&&str_contains($html,'>Reportes <span')&&str_contains($html,'href="reportes.php" aria-current="page"'),'El menú Reportes de Contabilidad no está activo.');
     raCheck(str_contains($html,'name="currency"')&&str_contains($html,'<option value="VES" selected'),'El libro no propone la moneda alterna.');
 
     // 2. Libro de ventas en VES: cada documento con su tasa (40).

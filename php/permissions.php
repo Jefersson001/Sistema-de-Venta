@@ -184,7 +184,7 @@ function permissionAction(string $resource,mixed $action,?int $id): ?string
         'cancel_quotation','cancel_purchase','cancel_invoice','cancel_operation','cancel_payment','cancel_treasury'=>'cancel',
         'create_delivery'=>'create_delivery','create_receipt'=>'create_receipt','create_invoice'=>'create_invoice',
         'check_ready'=>'reserve','validate_operation'=>'validate','create_return'=>'return',
-        'reverse_invoice','create_credit'=>'credit','register_payment'=>'register_payment','settle_payment'=>'settle_payment',
+        'reverse_invoice','create_credit'=>'credit','register_payment','register_withholding','cancel_withholding'=>'register_payment','settle_payment'=>'settle_payment',
         'apply_existing_payment','apply_payment'=>'allocate','unapply_payment'=>'unallocate','pay_commission'=>'pay',
         'reverse_payment','reverse_treasury'=>'reverse','reset_password'=>'password','end_session'=>'edit',default=>null};
 }

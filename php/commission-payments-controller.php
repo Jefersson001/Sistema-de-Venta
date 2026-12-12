@@ -77,7 +77,7 @@ function renderSalesCommissionPayments(): void
                 $page['creationKey'] = $key;
                 $page['paymentAction'] = 'pagos-comisiones.php?'.http_build_query(['new'=>1,'seller_id'=>$page['sellerId'],
                     'invoice_id'=>$invoiceId,'commission_currency'=>$currency]).'&'.cashFlowQuery($page['range']);
-                $page['accounts'] = $db->query('SELECT id,name,currency_code FROM accounting_payment_accounts ORDER BY name,id')->fetchAll();
+                $page['accounts'] = $db->query("SELECT id,name,currency_code FROM accounting_payment_accounts WHERE account_type<>'withholding' ORDER BY name,id")->fetchAll();
                 $page['methods'] = $db->query('SELECT id,name FROM accounting_payment_methods ORDER BY name,id')->fetchAll();
             }
         }

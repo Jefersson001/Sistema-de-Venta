@@ -4,6 +4,7 @@ require_once __DIR__.'/invoice-status-repository.php';
 require_once __DIR__.'/currency-repository.php';
 require_once __DIR__.'/treasury-repository.php';
 require_once __DIR__.'/payment-exchange.php';
+require_once __DIR__.'/withholdings.php';
 
 function paymentStatuses(): array {return ['draft'=>'Borrador','pending'=>'En proceso de pago','settled'=>'Pagado','cancel'=>'Cancelado','reversed'=>'Revertido'];}
 function loadAccountingPayment(PDO $db,int $id): ?array
@@ -36,6 +37,7 @@ function validateAccountingPayment(PDO $db,array $input,?array $existing=null,?a
     $method=salesId($input['method_id']??null);if(!$method)throw new InvalidArgumentException('Selecciona un medio de pago válido.');
     if(array_key_exists('concept_id',$input)&&!salesId($input['concept_id']))throw new InvalidArgumentException('Selecciona un concepto válido.');
     $accounts=treasuryLockAccounts($db,[$account]);$a=$accounts[$account];
+    if($a['account_type']==='withholding'&&(int)($existing['account_id']??0)!==$account)throw new InvalidArgumentException('La cuenta de retenciones solo se usa desde la sección Retenciones de una factura.');
     if($a['currency_code']&&$a['currency_code']!==$currency)throw new InvalidArgumentException('La cuenta seleccionada debe admitir la moneda del pago.');
     $q=$db->prepare('SELECT id,allow_change FROM accounting_payment_methods WHERE id=?');$q->execute([$method]);$methodRecord=$q->fetch();if(!$methodRecord)throw new InvalidArgumentException('Selecciona un medio de pago válido.');
     $changeEnabled=$methodRecord['allow_change']&&$direction==='inbound'&&$a['account_type']==='cash';
@@ -49,7 +51,7 @@ function validateAccountingPayment(PDO $db,array $input,?array $existing=null,?a
     if($rate!==null&&$snapshot&&bccomp($rate,$snapshot['rate'],2)===0){$rateDate=$snapshot['rate_date'];$rateSource=$snapshot['source'];}
     if($existing&&$date===$existing['payment_date']&&$rate===$existing['exchange_rate']){$rateDate=$existing['exchange_rate_date']??$rateDate;$rateSource=$existing['exchange_rate_source']??$rateSource;}
     if($currency!==$pair['primary_code']&&$currency===$pair['alternate_code']&&!$rate)throw new InvalidArgumentException('Indica la tasa de cambio utilizada para registrar el pago en moneda alterna.');
-    return ['partner_type'=>$type,'direction'=>$direction,'contact_id'=>$contact,'amount'=>$amount,'received_amount'=>$received,'change_amount'=>$change,'change_enabled'=>(int)$changeEnabled,'currency_code'=>$currency,'primary_code'=>$pair['primary_code'],'alternate_code'=>$pair['alternate_code'],'exchange_rate'=>$rate,'exchange_rate_date'=>$rateDate,'exchange_rate_source'=>$rateSource,'payment_date'=>$date,'reference'=>$reference,'account_id'=>$account,'method_id'=>$method,'concept_id'=>$concept];
+    return ['partner_type'=>$type,'direction'=>$direction,'contact_id'=>$contact,'amount'=>$amount,'received_amount'=>$received,'change_amount'=>$change,'change_enabled'=>(int)$changeEnabled,'currency_code'=>$currency,'primary_code'=>$pair['primary_code'],'alternate_code'=>$pair['alternate_code'],'exchange_rate'=>$rate,'exchange_rate_date'=>$rateDate,'exchange_rate_source'=>$rateSource,'payment_date'=>$date,'reference'=>$reference,'account_id'=>$account,'method_id'=>$method,'concept_id'=>$concept]+withholdingIgtf($db,$input,$amount,$currency);
 }
 function insertAccountingPayment(PDO $db,array $data,string $status='draft',?string $key=null): int
 {
@@ -132,6 +134,7 @@ function paymentRecomputeInvoices(PDO $db,array $invoices): void
 }
 function transitionAccountingPayment(PDO $db,int $id,?int $version,string $action,array $input=[]): void
 {
+    withholdingGuardPayment($db,$id);
     if($action==='reverse_payment'){reverseAccountingPayment($db,$id,$version,$input);return;}
     workflowBegin($db);
     try{

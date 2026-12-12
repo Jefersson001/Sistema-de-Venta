@@ -36,8 +36,9 @@ function renderAccountingPayments(): void
         if($page['view']==='form'&&$page['available']){
             $page['proofs']=$id?loadPaymentProofs($db,'payment',$id):[];
             $q=$db->prepare("SELECT c.id,c.name,c.salesperson_id FROM contacts c JOIN contact_types t ON t.id=c.type_id WHERE (t.system_key=? AND c.active=1) OR c.id=? ORDER BY c.name,c.id");$q->execute([$type==='customer'?'client':'supplier',$existing['contact_id']??0]);$page['contacts']=permissionFilterContacts($q->fetchAll());
-            $page['accounts']=$db->query('SELECT * FROM accounting_payment_accounts ORDER BY name,id')->fetchAll();$page['methods']=$db->query('SELECT * FROM accounting_payment_methods ORDER BY name,id')->fetchAll();$page['candidates']=[];
+            $page['accounts']=$db->query("SELECT * FROM accounting_payment_accounts WHERE account_type<>'withholding' ORDER BY name,id")->fetchAll();$page['methods']=$db->query('SELECT * FROM accounting_payment_methods ORDER BY name,id')->fetchAll();$page['candidates']=[];
             $page['concepts']=treasuryConcepts($db);$page['record']['concept_id']??=treasuryDefaultConcept($db,$type,$page['record']['direction']);
+            $page['igtf']=withholdingReady($db)&&withholdingSettings($db)['igtf_enabled']?withholdingSettings($db)['igtf_rate']:null;
             if($existing&&in_array($existing['status'],['pending','settled'],true)&&bccomp($existing['available'],'0',2)>0){
                 $q=$db->prepare("SELECT * FROM accounting_invoices WHERE contact_id=? AND invoice_type=? AND status='posted' AND payment_state!='reversed' ORDER BY invoice_date,id");$q->execute([$existing['contact_id'],$type]);
                 foreach($q->fetchAll() as $i){if(!permissionRecord(permissionInvoiceResource($type),(int)$i['id']))continue;$inbound=($i['invoice_type']==='customer')===($i['document_type']==='invoice');if(($inbound?'inbound':'outbound')!==$existing['direction'])continue;$details=invoicePaymentDetails($db,(int)$i['id']);$balance=paymentDebtPosition($db,$i,$details)['balance'];if(bccomp($balance,'0',2)<=0)continue;

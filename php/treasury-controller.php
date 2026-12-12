@@ -36,7 +36,7 @@ function renderTreasury(): void
         }
         if($page['view']==='form'){
             $page['proofs']=$id?loadPaymentProofs($db,'treasury',$id):[];
-            $page['accounts']=$db->query('SELECT * FROM accounting_payment_accounts ORDER BY name,id')->fetchAll();$page['methods']=$db->query('SELECT * FROM accounting_payment_methods ORDER BY name,id')->fetchAll();
+            $page['accounts']=$db->query("SELECT * FROM accounting_payment_accounts WHERE account_type<>'withholding' ORDER BY name,id")->fetchAll();$page['methods']=$db->query('SELECT * FROM accounting_payment_methods ORDER BY name,id')->fetchAll();
             $page['concepts']=treasuryConcepts($db);$page['contacts']=$db->query('SELECT id,name FROM contacts ORDER BY name,id')->fetchAll();
             $page['entries']=[];if($id){$q=$db->prepare('SELECT e.*,a.name AS account_name FROM accounting_treasury_entries e JOIN accounting_payment_accounts a ON a.id=e.account_id WHERE e.document_id=? ORDER BY e.id');$q->execute([$id]);$page['entries']=$q->fetchAll();}
             $page['originPayment']=!empty($page['record']['payment_id'])?loadAccountingPayment($db,(int)$page['record']['payment_id']):null;

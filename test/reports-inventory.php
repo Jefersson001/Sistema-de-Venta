@@ -89,7 +89,7 @@ try {
     riCheck(preg_match('/<a class="module-navigation-link module-navigation-active" href="reportes.php" aria-current="page">Reportes<\/a>/',$html)===1,'La pestaña Reportes no aparece activa en el menú.');
     foreach(['Existencias por almacén','Valorización del inventario','Kardex por producto','Historial de movimientos','Ajustes de inventario','Transferencias entre empresas','Lotes por vencer','Productos sin movimiento'] as $title)
         riCheck(str_contains($html,'>'.$title.'</span>'),'Falta la tarjeta «'.$title.'».');
-    riCheck(substr_count($html,'<dialog class="contact-sheet invoice-wizard report-dialog"')===8,'Cada reporte necesita su ventana de filtros.');
+    riCheck(substr_count($html,'<dialog class="contact-sheet invoice-wizard report-dialog"')===9,'Cada reporte necesita su ventana de filtros.');
     riCheck(str_contains($html,'name="format" value="pdf" formtarget="_blank"')&&str_contains($html,'name="format" value="xlsx"'),'La ventana no ofrece PDF y Excel.');
     riCheck(!str_contains($html,'Informes <span'),'El menú antiguo «Informes» sigue visible.');
     [, $html]=authTestRequest($s,$base.'?report=kardex',$cookie);

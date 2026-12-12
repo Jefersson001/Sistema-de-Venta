@@ -190,7 +190,7 @@ function directDaySummary(PDO $db,int $seller,string $date): array {
     $q=$db->prepare("SELECT p.id,p.name,p.payment_date,p.currency_code,p.status,p.direction,p.created_by,p.account_id,a.name AS account_name,a.account_type,m.name AS method_name,SUM(l.payment_amount) AS amount
         FROM accounting_invoice_payments l JOIN accounting_payments p ON p.id=l.payment_id JOIN accounting_invoices i ON i.id=l.invoice_id
         JOIN direct_sale_checkouts d ON d.invoice_id=CASE WHEN i.document_type='credit' THEN i.reversal_of_id ELSE i.id END JOIN accounting_payment_accounts a ON a.id=p.account_id JOIN accounting_payment_methods m ON m.id=p.method_id
-        WHERE d.seller_id=? AND d.company_id=? AND p.payment_date=? AND l.status IN ('pending','settled') AND p.status IN ('pending','settled')
+        WHERE d.seller_id=? AND d.company_id=? AND p.payment_date=? AND l.status IN ('pending','settled') AND p.status IN ('pending','settled') AND a.account_type<>'withholding'
         GROUP BY p.id,p.name,p.payment_date,p.currency_code,p.status,p.direction,p.created_by,p.account_id,a.name,a.account_type,m.name ORDER BY p.id");$q->execute([$seller,companyActiveId(),$date]);$summary['payments']=$q->fetchAll();
     $q=$db->prepare('SELECT u.id FROM auth_users u LEFT JOIN company_user_access a ON a.user_id=u.id AND a.company_id=? WHERE a.contact_id=? OR u.contact_id=?');$q->execute([companyActiveId(),$seller,$seller]);$collectors=array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN));
     $q=$db->prepare("SELECT payment_id FROM direct_sale_actions WHERE seller_id=? AND company_id=? AND action_kind='payment' AND status='done'");$q->execute([$seller,companyActiveId()]);$ownPayments=array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN));

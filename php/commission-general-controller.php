@@ -10,7 +10,7 @@ function renderGeneralCommissionPayment(PDO $db,array $page): void
     if($_SERVER['REQUEST_METHOD']!=='POST'){$_SESSION['commission_form_keys'][$key]=$binding;$_SESSION['commission_form_keys']=array_slice($_SESSION['commission_form_keys']??[],-50,null,true);}
     $page['creationKey']=$key;$page['paymentAction']='pagos-comisiones.php?'.http_build_query(['new'=>1,'seller_id'=>$page['sellerId'],'commission_currency'=>$currency]);
     $page['record']=$balance?['currency_code'=>$currency,'commission_pending'=>$balance['pending'],'invoice_date'=>$balance['first_date']]:null;
-    $page['accounts']=$db->query('SELECT id,name,currency_code FROM accounting_payment_accounts ORDER BY name,id')->fetchAll();$page['methods']=$db->query('SELECT id,name FROM accounting_payment_methods ORDER BY name,id')->fetchAll();
+    $page['accounts']=$db->query("SELECT id,name,currency_code FROM accounting_payment_accounts WHERE account_type<>'withholding' ORDER BY name,id")->fetchAll();$page['methods']=$db->query('SELECT id,name FROM accounting_payment_methods ORDER BY name,id')->fetchAll();
     if($_SERVER['REQUEST_METHOD']==='POST'){
         if(!is_string($_POST['csrf']??null)||!hash_equals($page['csrf'],$_POST['csrf'])){http_response_code(403);$page['errors'][]='La sesión del formulario no es válida.';}
         elseif(($_SESSION['commission_form_keys'][$key]??null)!==$binding){http_response_code(403);$page['errors'][]='La solicitud de pago no corresponde a este vendedor y moneda.';}

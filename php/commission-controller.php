@@ -44,7 +44,7 @@ function renderSalesCommissions(): void
         }
         if ($id) {
             $page['payments']=loadSalesCommissionPayments($db,$id);
-            $page['accounts']=$db->query('SELECT id,name,currency_code FROM accounting_payment_accounts ORDER BY name,id')->fetchAll();
+            $page['accounts']=$db->query("SELECT id,name,currency_code FROM accounting_payment_accounts WHERE account_type<>'withholding' ORDER BY name,id")->fetchAll();
             $page['methods']=$db->query('SELECT id,name FROM accounting_payment_methods ORDER BY name,id')->fetchAll();
         } else {
             $page['sellers']=$db->query("SELECT c.id,c.name FROM contacts c JOIN contact_types t ON t.id=c.type_id WHERE t.system_key IN ('salesperson','waiter') OR EXISTS(SELECT 1 FROM accounting_invoices i WHERE i.salesperson_id=c.id) ORDER BY c.name,c.id")->fetchAll();

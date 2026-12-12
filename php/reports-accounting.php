@@ -30,7 +30,7 @@ function reportCustomerOptions(PDO $db): array { return reportContactsWithInvoic
 function reportSupplierOptions(PDO $db): array { return reportContactsWithInvoices($db,'supplier'); }
 function reportPaymentAccountOptions(PDO $db): array
 {
-    $list=[];foreach($db->query('SELECT id,name,account_type,currency_code FROM accounting_payment_accounts ORDER BY name,id')->fetchAll() as $a)
+    $list=[];foreach($db->query("SELECT id,name,account_type,currency_code FROM accounting_payment_accounts WHERE account_type<>'withholding' ORDER BY name,id")->fetchAll() as $a)
         $list[(int)$a['id']]=$a['name'].' ('.($a['account_type']==='bank'?'Banco':'Caja').($a['currency_code']?' · '.$a['currency_code']:'').')';
     return $list;
 }
@@ -78,6 +78,18 @@ function reportCatalogContabilidad(): array
         ['key'=>'vat_summary','group'=>'Libros fiscales','title'=>'Resumen de IVA','resource'=>'contabilidad.customer_invoices','requires'=>[['contabilidad.supplier_invoices','read']],
             'description'=>'Débito fiscal de las ventas contra crédito fiscal de las compras, por alícuota, y el IVA resultante.',
             'filters'=>[['type'=>'date_range'],$fiscalCurrency],'run'=>'reportAccountingVatSummary'],
+        ['key'=>'vat_withholdings','group'=>'Retenciones e IGTF','title'=>'Retenciones de IVA','resource'=>'contabilidad.supplier_invoices',
+            'description'=>'Comprobantes de retención de IVA emitidos a proveedores o recibidos de clientes en el período.',
+            'filters'=>[['type'=>'date_range'],['type'=>'choice','name'=>'side','label'=>'Comprobantes','options'=>['supplier'=>'Emitidos a proveedores','customer'=>'Recibidos de clientes'],'default'=>'supplier'],$fiscalCurrency],
+            'run'=>'reportAccountingVatWithholdings'],
+        ['key'=>'islr_withholdings','group'=>'Retenciones e IGTF','title'=>'Retenciones de ISLR','resource'=>'contabilidad.supplier_invoices',
+            'description'=>'Comprobantes de retención de ISLR por concepto, emitidos a proveedores o recibidos de clientes.',
+            'filters'=>[['type'=>'date_range'],['type'=>'choice','name'=>'side','label'=>'Comprobantes','options'=>['supplier'=>'Emitidos a proveedores','customer'=>'Recibidos de clientes'],'default'=>'supplier'],$fiscalCurrency],
+            'run'=>'reportAccountingIslrWithholdings'],
+        ['key'=>'igtf','group'=>'Retenciones e IGTF','title'=>'IGTF','resource'=>'contabilidad.cash_flow',
+            'description'=>'IGTF cobrado o pagado junto con los pagos en divisas del período.',
+            'filters'=>[['type'=>'date_range'],['type'=>'choice','name'=>'direction','label'=>'Movimientos','options'=>['all'=>'Percibido y pagado','inbound'=>'Solo percibido (cobros)','outbound'=>'Solo pagado (pagos)'],'default'=>'all'],$fiscalCurrency],
+            'run'=>'reportAccountingIgtf'],
         ['key'=>'receivables','group'=>'Cuentas','title'=>'Cuentas por cobrar por antigüedad','resource'=>'contabilidad.customer_invoices',
             'description'=>'Saldos pendientes de clientes, separados por días de vencimiento.',
             'filters'=>$aging('customer'),'run'=>'reportAccountingReceivables'],
@@ -182,8 +194,9 @@ function reportAccountingSalesBook(PDO $db,array $f,array $options,int $limit): 
             ['key'=>'contact_name','label'=>'Cliente','type'=>'text'],['key'=>'kind','label'=>'Tipo','type'=>'text'],['key'=>'name','label'=>'Documento','type'=>'text'],
             ['key'=>'control_number','label'=>'N.º de control','type'=>'text'],['key'=>'affected','label'=>'Documento afectado','type'=>'text'],
             $money('total','Total con IVA'),$money('exempt','Exento'),$money('base','Base imponible'),['key'=>'rate','label'=>'Alícuota','type'=>'text'],$money('tax','IVA (débito fiscal)'),
+            $money('withheld','IVA retenido por el cliente'),['key'=>'withholding_number','label'=>'Comprobante de retención','type'=>'text'],
             ['key'=>'state','label'=>'Estado','type'=>'text']],
-        'rows'=>reportFiscalBookRows($documents,false),
+        'rows'=>reportFiscalWithholdingColumns($db,reportFiscalBookRows($documents,false),$documents,$f['currency']),
         'summary'=>array_merge([['Moneda',$f['currency']],['Documentos',(string)count($documents)]],reportFiscalRateSummary($documents,$f['currency'])),
         'notes'=>reportFiscalNotes($documents,false)];
 }
@@ -195,8 +208,9 @@ function reportAccountingPurchaseBook(PDO $db,array $f,array $options,int $limit
             ['key'=>'supplier_number','label'=>'N.º de factura','type'=>'text'],['key'=>'supplier_control','label'=>'N.º de control','type'=>'text'],['key'=>'affected','label'=>'Documento afectado','type'=>'text'],
             ['key'=>'name','label'=>'Registro interno','type'=>'text'],
             $money('total','Total con IVA'),$money('exempt','Exento'),$money('base','Base imponible'),['key'=>'rate','label'=>'Alícuota','type'=>'text'],$money('tax','IVA (crédito fiscal)'),
+            $money('withheld','IVA retenido'),['key'=>'withholding_number','label'=>'Comprobante de retención','type'=>'text'],
             ['key'=>'state','label'=>'Estado','type'=>'text']],
-        'rows'=>reportFiscalBookRows($documents,true),
+        'rows'=>reportFiscalWithholdingColumns($db,reportFiscalBookRows($documents,true),$documents,$f['currency']),
         'summary'=>array_merge([['Moneda',$f['currency']],['Documentos',(string)count($documents)]],reportFiscalRateSummary($documents,$f['currency'])),
         'notes'=>reportFiscalNotes($documents,true)];
 }
@@ -210,15 +224,18 @@ function reportAccountingVatSummary(PDO $db,array $f,array $options,int $limit):
     ksort($rates,SORT_NUMERIC);$rows=[];
     foreach($rates as $rate=>$a)$rows[]=['rate'=>bccomp((string)$rate,'0',2)===0?'Exento y no gravado':reportRateLabel((string)$rate)]+$a+['net'=>bcsub($a['sales_tax'],$a['purchases_tax'],2)];
     $debit=reportSum($rows,'sales_tax');$credit=reportSum($rows,'purchases_tax');$net=bcsub($debit,$credit,2);
+    $received=reportWithholdingTotal($db,'customer',$f);$issued=reportWithholdingTotal($db,'supplier',$f);$payable=bcsub($net,$received,2);
     $money=static fn($k,$l)=>['key'=>$k,'label'=>$l,'type'=>'money','sum'=>true];
     $missing=0;foreach($sides as $documents)$missing+=count(array_filter($documents,static fn($d)=>$d['missing_rate']));
     return ['columns'=>[['key'=>'rate','label'=>'Alícuota','type'=>'text'],$money('sales_base','Base de ventas'),$money('sales_tax','Débito fiscal'),
             $money('purchases_base','Base de compras'),$money('purchases_tax','Crédito fiscal'),$money('net','Diferencia')],
         'rows'=>$rows,
         'summary'=>[['Moneda',$f['currency']],['Débito fiscal',reportNumber($debit)],['Crédito fiscal',reportNumber($credit)],
-            bccomp($net,'0',2)>=0?['IVA por pagar',reportNumber($net)]:['Excedente de crédito fiscal',reportNumber(bcmul($net,'-1',2))]],
+            bccomp($net,'0',2)>=0?['Cuota del período',reportNumber($net)]:['Excedente de crédito fiscal',reportNumber(bcmul($net,'-1',2))],
+            ['IVA retenido por clientes',reportNumber($received)],bccomp($payable,'0',2)>=0?['IVA por pagar',reportNumber($payable)]:['Excedente para el próximo período',reportNumber(bcmul($payable,'-1',2))],
+            ['Retenciones a proveedores por enterar',reportNumber($issued)]],
         'notes'=>array_merge($missing?[$missing.' documento(s) sin tasa registrada no se incluyen en los importes.']:[],
-            ['Resumen informativo calculado con los libros de ventas y compras del período. No incluye retenciones ni ajustes de períodos anteriores.'])];
+            ['Resumen informativo calculado con los libros de ventas y compras del período. Las retenciones se toman por la fecha de su comprobante. No incluye excedentes ni ajustes de períodos anteriores.'])];
 }
 
 /* ---------- Cuentas por cobrar y por pagar ---------- */
@@ -376,3 +393,107 @@ function reportAccountingConcepts(PDO $db,array $f,array $options,int $limit): a
         'rows'=>$rows,'summary'=>[['Moneda',$f['currency']],['Ingresos',reportNumber($income)],['Egresos',reportNumber($expense)],['Diferencia',reportNumber(bcsub($income,$expense,2))]],
         'notes'=>['Usa los mismos movimientos que Ingresos y egresos: excluye transferencias internas y saldos iniciales. La diferencia no es el saldo de las cuentas ni la ganancia del negocio.']];
 }
+
+/* ---------- Retenciones e IGTF ---------- */
+
+function reportWithholdingsReady(PDO $db): bool { require_once __DIR__.'/withholdings.php'; return withholdingReady($db); }
+
+/** Agrega a las filas del libro el IVA retenido vigente de cada factura y su comprobante. */
+function reportFiscalWithholdingColumns(PDO $db,array $rows,array $documents,string $currency): array
+{
+    $byInvoice=[];$documents=array_values($documents);$rows=array_values($rows);
+    if($documents&&reportWithholdingsReady($db)){
+        $ids=array_column($documents,'id');
+        $q=$db->prepare("SELECT invoice_id,number,amount FROM accounting_withholdings WHERE kind='vat' AND status='posted' AND invoice_id IN (".implode(',',array_fill(0,count($ids),'?')).')');$q->execute($ids);
+        foreach($q->fetchAll() as $w)$byInvoice[(int)$w['invoice_id']]=$w;
+    }
+    foreach($rows as $i=>&$row){
+        $document=$documents[$i];$w=$byInvoice[(int)$document['id']]??null;
+        $row['withheld']=$w&&$document['status']!=='cancel'?(reportConvertDocument($w['amount'],$document,$currency)??'0.00'):'0.00';
+        $row['withholding_number']=$w['number']??'';
+    }unset($row);
+    return $rows;
+}
+
+/** Comprobantes vigentes del período con su factura. */
+function reportWithholdingDocuments(PDO $db,string $kind,string $side,array $f): array
+{
+    if(!reportWithholdingsReady($db))return [];
+    $q=$db->prepare("SELECT w.*,i.name AS invoice_name,i.invoice_date,i.control_number,i.supplier_invoice_number,i.supplier_control_number,i.supplier_invoice_date,i.total_amount,
+            i.currency_primary_code,i.currency_alternate_code,i.exchange_rate,c.name AS contact_name,c.tax_id,d.code AS document_code
+        FROM accounting_withholdings w JOIN accounting_invoices i ON i.id=w.invoice_id JOIN contacts c ON c.id=w.contact_id LEFT JOIN contact_document_types d ON d.id=c.document_type_id
+        WHERE w.kind=? AND w.invoice_type=? AND w.status='posted' AND w.withholding_date BETWEEN ? AND ? AND ".permissionWhere(permissionInvoiceResource($side),'i').'
+        ORDER BY w.withholding_date,w.number,w.id');
+    $q->execute([$kind,$side,$f['from'],$f['to']]);return $q->fetchAll();
+}
+function reportWithholdingTotal(PDO $db,string $side,array $f): string
+{
+    if(!permissionHas(permissionInvoiceResource($side),'read'))return '0.00';
+    $total='0.00';foreach(reportWithholdingDocuments($db,'vat',$side,$f) as $w)$total=bcadd($total,reportConvertDocument($w['amount'],$w,$f['currency'])??'0.00',2);
+    return $total;
+}
+function reportWithholdingRows(PDO $db,string $kind,array $f): array
+{
+    $side=$f['side']==='customer'?'customer':'supplier';
+    if(!permissionHas(permissionInvoiceResource($side),'read'))return [[],['Tu grupo de acceso no puede consultar las facturas de '.($side==='customer'?'clientes':'proveedores').'.']];
+    $rows=[];$missing=0;
+    foreach(reportWithholdingDocuments($db,$kind,$side,$f) as $w){
+        $convert=static function(string $amount)use($w,$f,&$missing){$value=reportConvertDocument($amount,$w,$f['currency']);return $value??'0.00';};
+        $noRate=reportConvertDocument('1.00',$w,$f['currency'])===null;if($noRate)$missing++;
+        $rows[]=['company_id'=>$w['company_id'],'withholding_date'=>$w['withholding_date'],'number'=>$w['number'],'period'=>substr($w['withholding_date'],5,2).'/'.substr($w['withholding_date'],0,4),
+            'tax_id'=>reportTaxId($w),'contact_name'=>$w['contact_name'],
+            'invoice_number'=>$side==='supplier'?($w['supplier_invoice_number']?:$w['invoice_name']):$w['invoice_name'],
+            'invoice_control'=>$side==='supplier'?($w['supplier_control_number']??''):($w['control_number']??''),
+            'invoice_date'=>$side==='supplier'&&$w['supplier_invoice_date']?$w['supplier_invoice_date']:$w['invoice_date'],
+            'total'=>$convert($w['total_amount']),'base'=>$convert($w['base_amount']),'tax'=>$convert($w['tax_amount']),'rate'=>reportRateLabel($w['rate']),
+            'concept'=>$w['concept_name']??'','subtrahend'=>$convert($w['subtrahend']),'amount'=>$convert($w['amount']),'state'=>$noRate?'Sin tasa':''];
+    }
+    $notes=$missing?[$missing.' comprobante(s) de facturas sin tasa figuran con importe cero («Sin tasa»).']:[];
+    $notes[]='Cada importe se convierte con la tasa de su factura. Las retenciones anuladas no se incluyen.';
+    return [$rows,$notes];
+}
+function reportAccountingVatWithholdings(PDO $db,array $f,array $options,int $limit): array
+{
+    [$rows,$notes]=reportWithholdingRows($db,'vat',$f);$money=static fn($k,$l,$sum=true)=>['key'=>$k,'label'=>$l,'type'=>'money','sum'=>$sum];
+    return ['columns'=>[['key'=>'withholding_date','label'=>'Fecha','type'=>'date'],['key'=>'number','label'=>'Comprobante','type'=>'text'],['key'=>'period','label'=>'Período','type'=>'text'],
+            ['key'=>'tax_id','label'=>'RIF','type'=>'text'],['key'=>'contact_name','label'=>$f['side']==='customer'?'Cliente':'Proveedor','type'=>'text'],
+            ['key'=>'invoice_number','label'=>'N.º de factura','type'=>'text'],['key'=>'invoice_control','label'=>'N.º de control','type'=>'text'],['key'=>'invoice_date','label'=>'Fecha de la factura','type'=>'date'],
+            $money('total','Total de la factura'),$money('base','Base imponible'),$money('tax','IVA'),['key'=>'rate','label'=>'% retenido','type'=>'text'],$money('amount','IVA retenido'),
+            ['key'=>'state','label'=>'Estado','type'=>'text']],
+        'rows'=>$rows,'summary'=>[['Moneda',$f['currency']],['Comprobantes',(string)count($rows)],['IVA retenido',reportNumber(reportSum($rows,'amount'))]],'notes'=>$notes];
+}
+function reportAccountingIslrWithholdings(PDO $db,array $f,array $options,int $limit): array
+{
+    [$rows,$notes]=reportWithholdingRows($db,'islr',$f);$money=static fn($k,$l,$sum=true)=>['key'=>$k,'label'=>$l,'type'=>'money','sum'=>$sum];
+    $concepts=[];foreach($rows as $r){$concepts[$r['concept']]=bcadd($concepts[$r['concept']]??'0.00',$r['amount'],2);}ksort($concepts);
+    return ['columns'=>[['key'=>'withholding_date','label'=>'Fecha','type'=>'date'],['key'=>'number','label'=>'Comprobante','type'=>'text'],
+            ['key'=>'tax_id','label'=>'RIF','type'=>'text'],['key'=>'contact_name','label'=>$f['side']==='customer'?'Cliente':'Proveedor','type'=>'text'],
+            ['key'=>'invoice_number','label'=>'N.º de factura','type'=>'text'],['key'=>'invoice_control','label'=>'N.º de control','type'=>'text'],
+            ['key'=>'concept','label'=>'Concepto','type'=>'text'],$money('base','Base de la retención'),['key'=>'rate','label'=>'Porcentaje','type'=>'text'],
+            $money('subtrahend','Sustraendo'),$money('amount','ISLR retenido'),['key'=>'state','label'=>'Estado','type'=>'text']],
+        'rows'=>$rows,'summary'=>array_merge([['Moneda',$f['currency']],['Comprobantes',(string)count($rows)]],array_map(static fn($k,$v)=>[$k?:'Sin concepto',reportNumber($v)],array_keys($concepts),$concepts)),'notes'=>$notes];
+}
+function reportAccountingIgtf(PDO $db,array $f,array $options,int $limit): array
+{
+    $money=static fn($k,$l,$sum=true)=>['key'=>$k,'label'=>$l,'type'=>'money','sum'=>$sum];
+    $columns=[['key'=>'payment_date','label'=>'Fecha','type'=>'date'],['key'=>'name','label'=>'Pago','type'=>'text'],['key'=>'contact_name','label'=>'Contacto','type'=>'text'],
+        ['key'=>'kind','label'=>'Tipo','type'=>'text'],['key'=>'account_name','label'=>'Caja o banco','type'=>'text'],['key'=>'currency_code','label'=>'Moneda del pago','type'=>'text'],
+        $money('amount','Importe del pago',false),['key'=>'rate','label'=>'Porcentaje','type'=>'text'],$money('igtf_original','IGTF en la moneda del pago',false),$money('igtf','IGTF'),['key'=>'state','label'=>'Estado','type'=>'text']];
+    if(!reportWithholdingsReady($db))return ['columns'=>$columns,'rows'=>[],'notes'=>['Falta aplicar la migración de retenciones e IGTF.']];
+    $params=[$f['from'],$f['to']];$where='';
+    if($f['direction']!=='all'){$where=' AND p.direction=?';$params[]=$f['direction'];}
+    $q=$db->prepare("SELECT p.*,c.name AS contact_name,a.name AS account_name FROM accounting_payments p JOIN contacts c ON c.id=p.contact_id JOIN accounting_payment_accounts a ON a.id=p.account_id
+        WHERE p.status='settled' AND p.igtf_amount>0 AND p.payment_date BETWEEN ? AND ?".$where.' ORDER BY p.payment_date,p.id');$q->execute($params);
+    $rows=[];$missing=0;
+    foreach($q->fetchAll() as $p){
+        $doc=['currency_code'=>$p['currency_code'],'currency_primary_code'=>$p['primary_code'],'currency_alternate_code'=>$p['alternate_code'],'exchange_rate'=>$p['exchange_rate']];
+        $converted=reportConvertDocument($p['igtf_amount'],$doc,$f['currency']);if($converted===null)$missing++;
+        $rows[]=['company_id'=>$p['company_id'],'payment_date'=>$p['payment_date'],'name'=>$p['name'],'contact_name'=>$p['contact_name'],'kind'=>$p['direction']==='inbound'?'Percibido':'Pagado',
+            'account_name'=>$p['account_name'],'currency_code'=>$p['currency_code'],'amount'=>$p['amount'],'rate'=>reportRateLabel((string)$p['igtf_rate']),
+            'igtf_original'=>$p['igtf_amount'],'igtf'=>$converted??'0.00','state'=>$converted===null?'Sin tasa':''];
+    }
+    $collected='0.00';$paid='0.00';foreach($rows as $r)if($r['kind']==='Percibido')$collected=bcadd($collected,$r['igtf'],2);else $paid=bcadd($paid,$r['igtf'],2);
+    return ['columns'=>$columns,'rows'=>$rows,'summary'=>[['Moneda',$f['currency']],['IGTF percibido',reportNumber($collected)],['IGTF pagado',reportNumber($paid)]],
+        'notes'=>array_merge($missing?[$missing.' pago(s) sin tasa figuran con IGTF cero en la moneda del reporte.']:[],['Solo pagos confirmados. Los pagos revertidos no se incluyen. Cada IGTF se convierte con la tasa del pago.'])];
+}
+

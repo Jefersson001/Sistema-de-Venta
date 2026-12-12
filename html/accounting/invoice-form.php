@@ -83,6 +83,7 @@ $invoiceCompletedOperations=count(array_filter($invoiceOperations,static fn(arra
                 </dl>
                 <?php if ($page['showCommission']): ?><p class="section-subtitle">La comisión ya está incluida en el precio; no aumenta el total. Su cobro, pago y ajustes se consultan en Comisiones.</p><?php endif; ?>
                 <?php require __DIR__ . '/invoice-payments.php'; ?>
+                <?php require __DIR__ . '/invoice-withholdings.php'; ?>
             </section><section class="notebook-page" id="invoice-other" data-notebook-page aria-labelledby="invoice-tab-other"><div class="contact-form-grid"><?php if ($page['type'] === 'customer'): ?><label>Vendedor relacionado<input readonly value="<?= accountingEscape($record['seller_name'] ?? '') ?>"></label><?php endif; ?><label>Documento de origen<input readonly value="<?= accountingEscape($page['links']['source']['name']??'Sin orden vinculada') ?>"></label></div>
     <?php if($customerMap=geolocationMapUrl($record['delivery_latitude']??null,$record['delivery_longitude']??null)): ?><a class="contact-button" href="<?= accountingEscape($customerMap) ?>" target="_blank" rel="noopener noreferrer">Abrir mapa de entrega en otra pestaña</a><?php $mapLatitude=$record['delivery_latitude'];$mapLongitude=$record['delivery_longitude'];$mapTitle='Ubicación de entrega';require dirname(__DIR__).'/partials/geolocation-map.php';unset($mapLatitude,$mapLongitude,$mapTitle); ?><?php endif; ?>
             </section>

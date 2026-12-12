@@ -55,6 +55,7 @@ function renderInventoryProducts(bool $variantCreation=false): void
             $statement = $db->prepare('SELECT id, name, sale_enabled, purchase_enabled, sale_price, category_id, purchase_tax_id, sale_tax_id, product_type, consumable, invoice_policy, cost_price, currency_code, commission_type, commission_value,parent_product_id,uom_id,purchase_uom_id,barcode,color,weight_kg,width_cm,height_cm,depth_cm,tracking_mode,expiration_enabled,expiration_days,alert_days,removal_days,best_before_days FROM inventory_products WHERE id = ?');
             $statement->execute([$id]);
             $page['record'] = $statement->fetch() ?: [];
+            if($page['record']&&inventoryMinimumReady($db)){$q=$db->prepare('SELECT min_quantity FROM inventory_products WHERE id=?');$q->execute([$id]);$page['record']['min_quantity']=$q->fetchColumn();}
             if (! $page['record']) {
                 http_response_code(404);
                 $page['available'] = false;
@@ -109,6 +110,10 @@ function renderInventoryProducts(bool $variantCreation=false): void
                 [$data, $productErrors] = validateInventoryProduct($input, $page['categories'], $page['purchaseTaxes'], $page['saleTaxes']);
                 $page['errors']=array_merge($page['errors'],$productErrors);
                 $page['record'] = $data + ($id ? ['id' => $id] : []);
+                $minimumPosted=array_key_exists('min_quantity',$_POST)&&inventoryMinimumReady($db);$minimum=null;
+                if($minimumPosted){$raw=is_string($_POST['min_quantity'])?str_replace(',','.',trim($_POST['min_quantity'])):'';
+                    if($raw!==''){if(!preg_match('/^[0-9]{1,10}(\.[0-9]{1,2})?$/',$raw))$page['errors'][]='La existencia mínima debe ser un número no negativo con hasta dos decimales.';else $minimum=$raw;}
+                    $page['record']['min_quantity']=$raw;}
                 if (! $page['errors']) {
                     try {
                         $supplierRows=[]; $seen=[];
@@ -122,6 +127,7 @@ function renderInventoryProducts(bool $variantCreation=false): void
                         $db->beginTransaction();
                         if(($_POST['generate_barcode']??'')==='1'&&($data['barcode']??null)===null&&$data['product_type']==='goods'){require_once __DIR__.'/product-barcodes.php';$data['barcode']=inventoryGenerateBarcode($db);}
                         $saved=saveInventoryProduct($db,$data,$id,$id?$page['productRevision']:null);
+                        if($minimumPosted)$db->prepare('UPDATE inventory_products SET min_quantity=? WHERE id=?')->execute([$minimum,$saved]);
                         if(permissionHas('inventario.products','view_cost')){
                             $db->prepare('DELETE FROM product_supplier_prices WHERE product_id=?')->execute([$saved]);
                             foreach($supplierRows as [$supplier,$price])$db->prepare('INSERT INTO product_supplier_prices (product_id,supplier_id,price) VALUES (?,?,?)')->execute([$saved,$supplier,$price]);
@@ -259,4 +265,11 @@ function renderInventoryConfiguration(): void
         $page['errors'][] = 'No se pudo cargar la configuración. Verifica la conexión y la instalación de Inventario.';
     }
     renderModulePage('inventario', true, $page);
+}
+
+function inventoryMinimumReady(PDO $db): bool
+{
+    static $ready=null;
+    if($ready===null){try{$ready=(bool)$db->query("SHOW COLUMNS FROM inventory_products LIKE 'min_quantity'")->fetch();}catch(Throwable){$ready=false;}}
+    return $ready;
 }

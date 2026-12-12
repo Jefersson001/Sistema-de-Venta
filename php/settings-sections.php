@@ -59,6 +59,7 @@ function businessSettingsSections(): array
             ['Conceptos de ingresos y egresos','Clasificación de los movimientos de dinero.','../contabilidad/configuracion.php?section=concepts'],
             ['Términos de pago','Plazos de vencimiento de las facturas.','../contabilidad/configuracion.php?section=payment_terms'],
             ['Numeración fiscal','Serie y próximo número de control de las facturas de cliente.','../contabilidad/configuracion.php?section=fiscal'],
+            ['Retenciones e IGTF','Agente de retención de IVA e ISLR, conceptos de ISLR e IGTF en pagos en divisas.','../contabilidad/configuracion.php?section=withholding'],
         ]],
     ];
 }

@@ -25,7 +25,7 @@ function navigationSearchCatalog(): array
     $add('inventario',['Reportes'],'reportes.php','informes reportes existencias kardex valorización lotes vencimiento');
     foreach(['stock'=>['Existencias por almacén','stock almacén existencias inventario'],'valuation'=>['Valorización del inventario','valor costo inventario'],'kardex'=>['Kardex por producto','kardex entradas salidas saldo'],
         'movements'=>['Historial de movimientos','movimientos operaciones'],'adjustments'=>['Ajustes de inventario','pérdidas sobrantes merma conteo'],'intercompany'=>['Transferencias entre empresas','empresas sucursales'],
-        'lots'=>['Lotes por vencer','vencimiento caducidad lotes series'],'idle'=>['Productos sin movimiento','rotación inmovilizado']] as $report=>[$label,$keywords])$add('inventario',['Reportes',$label],'reportes.php?report='.$report,$keywords);
+        'lots'=>['Lotes por vencer','vencimiento caducidad lotes series'],'idle'=>['Productos sin movimiento','rotación inmovilizado'],'low_stock'=>['Productos bajo mínimo','existencia mínima reponer reorden faltante']] as $report=>[$label,$keywords])$add('inventario',['Reportes',$label],'reportes.php?report='.$report,$keywords);
     foreach(['categories'=>'Categorías','warehouses'=>'Almacenes','locations'=>'Ubicaciones'] as $section=>$label)$add('inventario',['Configuración',$label],'configuracion.php?section='.$section);
     $add('compras',['Órdenes de compra'],'index.php','solicitudes cotizaciones proveedores');
     $add('compra_directa',['Comprar'],'index.php','compras directas carrito proveedor recepción rápida');
@@ -59,10 +59,11 @@ function navigationSearchCatalog(): array
         'receivables'=>['Cuentas por cobrar por antigüedad','vencidas antigüedad clientes'],'payables'=>['Cuentas por pagar por antigüedad','vencidas antigüedad proveedores'],
         'customer_statement'=>['Estado de cuenta de cliente','saldo movimientos cliente'],'supplier_statement'=>['Estado de cuenta de proveedor','saldo movimientos proveedor'],
         'cash_book'=>['Libro de caja y bancos','caja banco saldo movimientos'],'payment_methods'=>['Cobros y pagos por medio de pago','efectivo transferencia pago móvil zelle'],
-        'concepts'=>['Ingresos y egresos por concepto','gastos conceptos']] as $report=>[$label,$keywords])$add('contabilidad',['Reportes',$label],'reportes.php?report='.$report,$keywords);
+        'concepts'=>['Ingresos y egresos por concepto','gastos conceptos'],'vat_withholdings'=>['Retenciones de IVA','retención comprobante agente seniat'],
+        'islr_withholdings'=>['Retenciones de ISLR','retención impuesto sobre la renta comprobante concepto'],'igtf'=>['IGTF','impuesto grandes transacciones financieras divisas']] as $report=>[$label,$keywords])$add('contabilidad',['Reportes',$label],'reportes.php?report='.$report,$keywords);
     foreach(['income'=>'Otros ingresos','expense'=>'Otros egresos','transfer'=>'Transferencias internas','opening'=>'Saldos iniciales'] as $kind=>$label)$add('contabilidad',['Tesorería',$label],'tesoreria.php?kind='.$kind);
-    foreach(['currencies'=>'Monedas','currency_settings'=>'Moneda principal y alterna','accounts'=>'Cajas y bancos','methods'=>'Medios de pago','concepts'=>'Conceptos de ingresos y egresos','payment_terms'=>'Términos de pago','fiscal'=>'Numeración fiscal'] as $section=>$label){
-        $keywords=match($section){'fiscal'=>'número de control serie talonario imprenta factura','currencies','currency_settings'=>'tasa tasas cambio BCV dólar bolívar divisas','methods'=>'métodos pagos','payment_terms'=>'plazos pagos',default=>''};
+    foreach(['currencies'=>'Monedas','currency_settings'=>'Moneda principal y alterna','accounts'=>'Cajas y bancos','methods'=>'Medios de pago','concepts'=>'Conceptos de ingresos y egresos','payment_terms'=>'Términos de pago','fiscal'=>'Numeración fiscal','withholding'=>'Retenciones e IGTF'] as $section=>$label){
+        $keywords=match($section){'fiscal'=>'número de control serie talonario imprenta factura','withholding'=>'retención retenciones iva islr igtf agente contribuyente especial comprobante','currencies','currency_settings'=>'tasa tasas cambio BCV dólar bolívar divisas','methods'=>'métodos pagos','payment_terms'=>'plazos pagos',default=>''};
         $add('contabilidad',['Configuración',$label],'configuracion.php?section='.$section,$keywords);
     }
     $add('produccion',['Órdenes de producción'],'index.php','fabricar fabricación manufactura elaborar');
